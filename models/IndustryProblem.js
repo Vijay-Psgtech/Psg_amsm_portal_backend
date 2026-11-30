@@ -1,0 +1,16 @@
+import mongoose from 'mongoose';
+
+const industryProblemSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 180 },
+    dept: { type: String, required: true, trim: true, maxlength: 80 },
+    level: { type: String, required: true, trim: true, maxlength: 40 },
+    source: { type: String, required: true, trim: true, maxlength: 80 },
+    status: { type: String, enum: ['open', 'closed'], default: 'open', required: true },
+  },
+  { timestamps: true }
+);
+
+industryProblemSchema.index({ status: 1, dept: 1 });
+
+export default mongoose.model('IndustryProblem', industryProblemSchema);
