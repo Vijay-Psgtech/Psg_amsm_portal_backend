@@ -7,6 +7,16 @@ const normalizeIdentifier = (value) => {
   return identifier.includes('@') ? identifier : identifier.replace(/[\s().-]/g, '');
 };
 
+const SESSION_COOKIE_PATH = '/api';
+const LEGACY_SESSION_COOKIE_PATH = '/api/auth';
+const sessionCookieOptions = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax',
+});
+const clearSessionCookie = (res, path) =>
+  res.clearCookie('mentorshipSession', { ...sessionCookieOptions(), path });
+
 const PROFILE_FIELDS = {
   mentor: [
     'name', 'batch', 'degree', 'email', 'mobile', 'city', 'linkedin', 'role', 'org', 'industry',
@@ -125,12 +135,8 @@ export async function login(req, res, next) {
       process.env.JWT_SECRET,
       { expiresIn: persistent ? '30d' : '1d' }
     );
-    const cookieOptions = {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/api/auth',
-    };
+    clearSessionCookie(res, LEGACY_SESSION_COOKIE_PATH);
+    const cookieOptions = { ...sessionCookieOptions(), path: SESSION_COOKIE_PATH };
     if (persistent) cookieOptions.maxAge = 30 * 24 * 60 * 60 * 1000;
     res.cookie('mentorshipSession', token, cookieOptions);
 
@@ -146,7 +152,8 @@ export async function currentUser(req, res, next) {
   try {
     const user = await User.findById(req.auth.userId);
     if (!user || user.role !== req.auth.role) {
-      res.clearCookie('mentorshipSession', { path: '/api/auth' });
+      clearSessionCookie(res, SESSION_COOKIE_PATH);
+      clearSessionCookie(res, LEGACY_SESSION_COOKIE_PATH);
       return res.status(401).json({ message: 'Your sign-in session has expired. Please sign in again.' });
     }
 
@@ -159,11 +166,7 @@ export async function currentUser(req, res, next) {
 }
 
 export function logout(_req, res) {
-  res.clearCookie('mentorshipSession', {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/api/auth',
-  });
+  clearSessionCookie(res, SESSION_COOKIE_PATH);
+  clearSessionCookie(res, LEGACY_SESSION_COOKIE_PATH);
   return res.json({ message: 'Signed out.' });
 }
