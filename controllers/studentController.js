@@ -29,6 +29,8 @@ function publicRequest(request) {
     status: request.status,
     mentorSuggestion: request.mentorSuggestion,
     note: request.note,
+    progressStep: request.progressStep,
+    sessions: request.sessions,
     createdAt: request.createdAt,
     mentor: mentor && typeof mentor === 'object' && mentor._id ? publicMentor(mentor) : null,
     problem: problem && typeof problem === 'object' && problem._id
