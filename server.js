@@ -7,6 +7,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import authRoutes from './routes/authRoutes.js';
 import studentRoutes from './routes/studentRoutes.js';
+import mentorRoutes from './routes/mentorRoutes.js';
 import industryProblemRoutes from './routes/industryProblemRoutes.js';
 
 dotenv.config();
@@ -43,6 +44,7 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/student', studentRoutes);
+app.use('/api/mentor', mentorRoutes);
 app.use('/api/industry-problems', industryProblemRoutes);
 
 app.use((_req, res) => {
