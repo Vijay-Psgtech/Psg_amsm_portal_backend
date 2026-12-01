@@ -14,6 +14,12 @@ const mentorRequestSchema = new mongoose.Schema(
       default: 'pending',
       required: true,
     },
+    progressStep: { type: Number, min: 1, max: 4, default: null },
+    sessions: [{
+      number: { type: Number, min: 1, max: 4, required: true },
+      heldAt: { type: Date, required: true },
+      feedback: { type: String, trim: true, maxlength: 2000, default: '' },
+    }],
     activeMentee: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -25,5 +31,6 @@ const mentorRequestSchema = new mongoose.Schema(
 );
 
 mentorRequestSchema.index({ mentee: 1, createdAt: -1 });
+mentorRequestSchema.index({ mentor: 1, status: 1, createdAt: -1 });
 
 export default mongoose.model('MentorRequest', mentorRequestSchema);
