@@ -9,6 +9,8 @@ import authRoutes from './routes/authRoutes.js';
 import studentRoutes from './routes/studentRoutes.js';
 import mentorRoutes from './routes/mentorRoutes.js';
 import industryProblemRoutes from './routes/industryProblemRoutes.js';
+import coordinatorRoutes from './routes/coordinatorRoutes.js';
+import principalRoutes from './routes/principalRoutes.js';
 
 dotenv.config();
 
@@ -45,6 +47,8 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/student', studentRoutes);
 app.use('/api/mentor', mentorRoutes);
+app.use('/api/coordinator', coordinatorRoutes);
+app.use('/api/principal', principalRoutes);
 app.use('/api/industry-problems', industryProblemRoutes);
 
 app.use((_req, res) => {
