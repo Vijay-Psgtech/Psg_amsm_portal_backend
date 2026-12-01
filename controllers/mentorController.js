@@ -261,7 +261,7 @@ export async function suggestIndustryProblem(req, res, next) {
       dept: dept.trim(),
       level: 'Intermediate',
       source: `Mentor · ${mentor.profile?.name || mentor.name}`.slice(0, 80),
-      status: 'pending',
+      status: 'open',
       createdBy: mentor._id,
     });
     return res.status(201).json({ problem: publicProblem(problem) });
