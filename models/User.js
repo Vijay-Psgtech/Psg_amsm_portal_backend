@@ -1,10 +1,20 @@
 import mongoose from 'mongoose';
 
+const resumeSchema = new mongoose.Schema(
+  {
+    storageName: { type: String, required: true },
+    originalName: { type: String, required: true },
+    size: { type: Number, required: true },
+    uploadedAt: { type: Date, required: true },
+  },
+  { _id: false }
+);
+
 const userSchema = new mongoose.Schema(
   {
     role: {
       type: String,
-      enum: ['mentor', 'mentee', 'coordinator'],
+      enum: ['mentor', 'mentee', 'coordinator', 'principal'],
       required: true,
     },
     name: { type: String, required: true, trim: true },
@@ -12,6 +22,7 @@ const userSchema = new mongoose.Schema(
     loginIdentifiers: { type: [String], required: true },
     passwordHash: { type: String, required: true, select: false },
     profile: { type: mongoose.Schema.Types.Mixed, required: true },
+    resume: { type: resumeSchema, select: false },
   },
   { timestamps: true }
 );
