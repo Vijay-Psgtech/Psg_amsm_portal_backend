@@ -2,14 +2,10 @@ import IndustryProblem from '../models/IndustryProblem.js';
 
 export async function createIndustryProblem(req, res, next) {
   try {
-<<<<<<< HEAD
-    const { title, dept, level, source } = req.body || {};
-=======
     if (req.auth.role !== 'coordinator') {
       return res.status(403).json({ message: 'Only program coordinators can add industry problems.' });
     }
     const { title, dept, level, source } = req.body;
->>>>>>> origin/main
     const fields = { title, dept, level, source };
     if (Object.values(fields).some((value) => typeof value !== 'string' || !value.trim())) {
       return res.status(400).json({ message: 'Title, department, level and source are required.' });

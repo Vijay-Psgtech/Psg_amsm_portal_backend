@@ -17,8 +17,4 @@ export default function authenticate(req, res, next) {
   } catch {
     return res.status(401).json({ message: 'Your sign-in session has expired. Please sign in again.' });
   }
-<<<<<<< HEAD
 }
-=======
-}
->>>>>>> origin/main

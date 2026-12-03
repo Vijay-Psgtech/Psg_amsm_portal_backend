@@ -1,8 +1,4 @@
 import mongoose from 'mongoose';
-<<<<<<< HEAD
-import { STORED_USER_ROLES } from '../utils/roles.js';
-=======
->>>>>>> origin/main
 
 const resumeSchema = new mongoose.Schema(
   {
@@ -18,11 +14,7 @@ const userSchema = new mongoose.Schema(
   {
     role: {
       type: String,
-<<<<<<< HEAD
-      enum: STORED_USER_ROLES,
-=======
       enum: ['mentor', 'mentee', 'coordinator', 'principal'],
->>>>>>> origin/main
       required: true,
     },
     name: { type: String, required: true, trim: true },
@@ -37,8 +29,4 @@ const userSchema = new mongoose.Schema(
 
 userSchema.index({ role: 1, loginIdentifiers: 1 }, { unique: true });
 
-<<<<<<< HEAD
 export default mongoose.model('User', userSchema);
-=======
-export default mongoose.model('User', userSchema);
->>>>>>> origin/main

@@ -62,8 +62,4 @@ export async function getCoordinatorDashboard(_req, res, next) {
   } catch (error) {
     return next(error);
   }
-<<<<<<< HEAD
 }
-=======
-}
->>>>>>> origin/main

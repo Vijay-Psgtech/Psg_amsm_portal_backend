@@ -6,8 +6,4 @@ export function getResumeStorageDir() {
 
 export function isValidResumeStorageName(name) {
   return typeof name === 'string' && /^[a-f0-9-]{36}\.pdf$/i.test(name);
-<<<<<<< HEAD
 }
-=======
-}
->>>>>>> origin/main
