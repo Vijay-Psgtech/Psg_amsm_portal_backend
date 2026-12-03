@@ -60,7 +60,7 @@ async function populatedRequestQuery(query) {
 export async function getStudentDashboard(req, res, next) {
   try {
     const [mentorRecords, problems, requestRecords] = await Promise.all([
-      User.find({ role: 'mentor', 'profile.consent': true }).select(MENTOR_FIELDS).sort({ name: 1 }).lean(),
+      User.find({ role: 'mentor', 'profile.approvalStatus': "approved" }).select(MENTOR_FIELDS).sort({ name: 1 }).lean(),
       IndustryProblem.find({ status: 'open' }).select(PROBLEM_FIELDS).sort({ createdAt: -1 }).lean(),
       populatedRequestQuery(MentorRequest.find({ mentee: req.auth.userId }).sort({ createdAt: -1 })),
     ]);
