@@ -139,9 +139,9 @@ export async function register(req, res, next) {
     if (!isValidEmail(profile.email)) {
       return res.status(400).json({ message: 'Enter a valid email address.' });
     }
-    if (profile.consent !== true) {
-      return res.status(400).json({ message: 'Please confirm the profile consent before saving.' });
-    }
+    // if (profile.consent !== true) {
+    //   return res.status(400).json({ message: 'Please confirm the profile consent before saving.' });
+    // }
 
     profile.email = profile.email.toLowerCase();
     let resume;
