@@ -7,7 +7,11 @@ import resumeUpload from '../middleware/resumeUpload.js';
 const router = Router();
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
+<<<<<<< HEAD
   limit: 10,
+=======
+  limit: 50,
+>>>>>>> origin/main
   standardHeaders: 'draft-8',
   legacyHeaders: false,
 });
@@ -18,4 +22,8 @@ router.post('/login', authLimiter, login);
 router.post('/logout', logout);
 router.get('/me', authenticate, currentUser);
 
+<<<<<<< HEAD
 export default router;
+=======
+export default router;
+>>>>>>> origin/main

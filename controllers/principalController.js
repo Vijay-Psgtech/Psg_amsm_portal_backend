@@ -124,4 +124,8 @@ export async function viewMentorResume(req, res, next) {
   } catch (error) {
     return next(error);
   }
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> origin/main

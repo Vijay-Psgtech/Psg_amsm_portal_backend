@@ -27,11 +27,18 @@ function publicRequest(request) {
     id: request._id.toString(),
     path: request.path,
     status: request.status,
+<<<<<<< HEAD
     progressStep: request.progressStep ?? 1,
     sessionsHeld: request.sessionsHeld ?? 0,
     feedback: request.feedback || '',
     mentorSuggestion: request.mentorSuggestion,
     note: request.note,
+=======
+    mentorSuggestion: request.mentorSuggestion,
+    note: request.note,
+    progressStep: request.progressStep,
+    sessions: request.sessions,
+>>>>>>> origin/main
     createdAt: request.createdAt,
     mentor: mentor && typeof mentor === 'object' && mentor._id ? publicMentor(mentor) : null,
     problem: problem && typeof problem === 'object' && problem._id
@@ -53,11 +60,15 @@ async function populatedRequestQuery(query) {
 export async function getStudentDashboard(req, res, next) {
   try {
     const [mentorRecords, problems, requestRecord] = await Promise.all([
+<<<<<<< HEAD
       User.find({
         role: 'mentor',
         'profile.consent': true,
         'profile.approvalStatus': 'approved',
       }).select(MENTOR_FIELDS).sort({ name: 1 }).lean(),
+=======
+      User.find({ role: 'mentor', 'profile.consent': true }).select(MENTOR_FIELDS).sort({ name: 1 }).lean(),
+>>>>>>> origin/main
       IndustryProblem.find({ status: 'open' }).select(PROBLEM_FIELDS).sort({ createdAt: -1 }).lean(),
       populatedRequestQuery(MentorRequest.findOne({ mentee: req.auth.userId }).sort({ createdAt: -1 })),
     ]);
@@ -80,7 +91,11 @@ export async function getStudentDashboard(req, res, next) {
 
 export async function createMentorRequest(req, res, next) {
   try {
+<<<<<<< HEAD
     const { mentorId, problemId, mentorSuggestion, note, path } = req.body || {};
+=======
+    const { mentorId, problemId, mentorSuggestion, note, path } = req.body;
+>>>>>>> origin/main
     if (!Object.hasOwn(PATH_TRACKS, path)) {
       return res.status(400).json({ message: 'Choose a valid mentorship path.' });
     }
@@ -97,12 +112,16 @@ export async function createMentorRequest(req, res, next) {
       return res.status(400).json({ message: 'Your note must be 1,000 characters or fewer.' });
     }
 
+<<<<<<< HEAD
     const mentor = await User.findOne({
       _id: mentorId,
       role: 'mentor',
       'profile.consent': true,
       'profile.approvalStatus': 'approved',
     }).select(MENTOR_FIELDS);
+=======
+    const mentor = await User.findOne({ _id: mentorId, role: 'mentor', 'profile.consent': true }).select(MENTOR_FIELDS);
+>>>>>>> origin/main
     if (!mentor) return res.status(404).json({ message: 'That mentor is no longer available.' });
     if (!Array.isArray(mentor.profile?.tracks) || !mentor.profile.tracks.includes(PATH_TRACKS[path])) {
       return res.status(400).json({ message: 'That mentor does not offer the selected mentorship path.' });

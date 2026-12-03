@@ -3,7 +3,10 @@ import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
 import connectDB from '../config/db.js';
+<<<<<<< HEAD
 import { USER_ROLES } from '../utils/roles.js';
+=======
+>>>>>>> origin/main
 
 dotenv.config();
 
@@ -28,7 +31,11 @@ async function createPrincipal() {
 
   await connectDB();
   await User.create({
+<<<<<<< HEAD
     role: USER_ROLES.PRINCIPAL,
+=======
+    role: 'principal',
+>>>>>>> origin/main
     name: process.env.PRINCIPAL_NAME.trim(),
     email,
     loginIdentifiers: [
@@ -52,4 +59,8 @@ try {
   process.exitCode = 1;
 } finally {
   if (mongoose.connection.readyState) await mongoose.disconnect();
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> origin/main

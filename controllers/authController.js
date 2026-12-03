@@ -4,7 +4,11 @@ import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import jwt from 'jsonwebtoken';
 import path from 'node:path';
 import User from '../models/User.js';
+<<<<<<< HEAD
 import { canonicalRole, isUserRole, USER_ROLES } from '../utils/roles.js';
+=======
+import { canonicalRole } from '../utils/roles.js';
+>>>>>>> origin/main
 import { getResumeStorageDir, isValidResumeStorageName } from '../utils/resumeStorage.js';
 
 const normalizeIdentifier = (value) => {
@@ -246,19 +250,31 @@ export async function login(req, res, next) {
     const body = req.body || {};
     const { identifier, password, remember } = body;
     const role = canonicalRole(body.role);
+<<<<<<< HEAD
     if (!isUserRole(role) || typeof identifier !== 'string' || typeof password !== 'string') {
+=======
+    if ((!hasRole(role) && role !== 'principal') || typeof identifier !== 'string' || typeof password !== 'string') {
+>>>>>>> origin/main
       return res.status(400).json({ message: 'Enter your sign-in details and choose your profile type.' });
     }
 
     const user = await User.findOne({
+<<<<<<< HEAD
       role: role === USER_ROLES.MENTEE ? { $in: [USER_ROLES.MENTEE, 'student'] } : role,
+=======
+      role: role === 'mentee' ? { $in: ['mentee', 'student'] } : role,
+>>>>>>> origin/main
       loginIdentifiers: normalizeIdentifier(identifier),
     }).select('+passwordHash');
     const passwordMatches = user ? await bcrypt.compare(password, user.passwordHash) : false;
     if (!passwordMatches) {
       return res.status(401).json({ message: 'The profile type, sign-in ID or password is incorrect.' });
     }
+<<<<<<< HEAD
     if (user.role === USER_ROLES.MENTOR && user.profile?.approvalStatus !== 'approved') {
+=======
+    if (user.role === 'mentor' && user.profile?.approvalStatus !== 'approved') {
+>>>>>>> origin/main
       const message = user.profile?.approvalStatus === 'rejected'
         ? 'Your mentor profile was not approved. Contact the program office for next steps.'
         : 'Your mentor profile is awaiting principal approval. You can sign in after it is approved.';
@@ -292,7 +308,11 @@ export async function currentUser(req, res, next) {
       clearSessionCookie(res, LEGACY_SESSION_COOKIE_PATH);
       return res.status(401).json({ message: 'Your sign-in session has expired. Please sign in again.' });
     }
+<<<<<<< HEAD
     if (user.role === USER_ROLES.MENTOR && user.profile?.approvalStatus !== 'approved') {
+=======
+    if (user.role === 'mentor' && user.profile?.approvalStatus !== 'approved') {
+>>>>>>> origin/main
       clearSessionCookie(res, SESSION_COOKIE_PATH);
       clearSessionCookie(res, LEGACY_SESSION_COOKIE_PATH);
       return res.status(401).json({ message: 'Your mentor profile is awaiting principal approval.' });
@@ -310,4 +330,8 @@ export function logout(_req, res) {
   clearSessionCookie(res, SESSION_COOKIE_PATH);
   clearSessionCookie(res, LEGACY_SESSION_COOKIE_PATH);
   return res.json({ message: 'Signed out.' });
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> origin/main

@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 export const USER_ROLES = Object.freeze({
   MENTOR: 'mentor',
   MENTEE: 'mentee',
@@ -14,3 +15,6 @@ export const STORED_USER_ROLES = Object.freeze([
 export const canonicalRole = (role) =>
   Object.hasOwn(LEGACY_ROLE_ALIASES, role) ? LEGACY_ROLE_ALIASES[role] : role;
 export const isUserRole = (role) => Object.values(USER_ROLES).includes(canonicalRole(role));
+=======
+export const canonicalRole = (role) => role === 'student' ? 'mentee' : role;
+>>>>>>> origin/main

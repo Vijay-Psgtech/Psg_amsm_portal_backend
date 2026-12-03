@@ -23,4 +23,8 @@ export default function resumeUpload(req, res, next) {
     }
     return next(error);
   });
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> origin/main
