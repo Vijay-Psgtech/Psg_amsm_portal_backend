@@ -11,6 +11,8 @@ import mentorRoutes from './routes/mentorRoutes.js';
 import industryProblemRoutes from './routes/industryProblemRoutes.js';
 import coordinatorRoutes from './routes/coordinatorRoutes.js';
 import principalRoutes from './routes/principalRoutes.js';
+import communicationRoutes from './routes/communicationRoutes.js';
+import { isAllowedClientOrigin } from './utils/corsOrigin.js';
 
 dotenv.config();
 
@@ -19,11 +21,12 @@ const app = express();
 const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
   .split(',')
   .map((origin) => origin.trim());
+const allowLocalDevelopment = process.env.NODE_ENV !== 'production';
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (isAllowedClientOrigin(origin, allowedOrigins, allowLocalDevelopment)) {
         callback(null, true);
         return;
       }
@@ -49,6 +52,7 @@ app.use('/api/student', studentRoutes);
 app.use('/api/mentor', mentorRoutes);
 app.use('/api/coordinator', coordinatorRoutes);
 app.use('/api/principal', principalRoutes);
+app.use('/api/communication', communicationRoutes);
 app.use('/api/industry-problems', industryProblemRoutes);
 
 app.use((_req, res) => {

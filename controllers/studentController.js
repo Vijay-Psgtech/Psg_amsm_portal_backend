@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import IndustryProblem from '../models/IndustryProblem.js';
 import MentorRequest from '../models/MentorRequest.js';
 import User from '../models/User.js';
+import { createNotification } from '../services/notifications.js';
 
 const PATH_TRACKS = { STAR: 'Career', IDEA: 'Entrepreneur', GRAD: 'Higher studies' };
 const MENTOR_FIELDS = 'name profile';
@@ -30,6 +31,13 @@ function publicRequest(request) {
     mentorSuggestion: request.mentorSuggestion,
     note: request.note,
     progressStep: request.progressStep,
+    assessment: request.assessment?.rating
+      ? { rating: request.assessment.rating, updatedAt: request.assessment.updatedAt }
+      : null,
+    assessmentHistory: (request.assessmentHistory || []).map((item) => ({
+      rating: item.rating,
+      updatedAt: item.updatedAt,
+    })),
     sessions: request.sessions,
     createdAt: request.createdAt,
     mentor: mentor && typeof mentor === 'object' && mentor._id ? publicMentor(mentor) : null,
@@ -51,12 +59,13 @@ async function populatedRequestQuery(query) {
 
 export async function getStudentDashboard(req, res, next) {
   try {
-    const [mentorRecords, problems, requestRecord] = await Promise.all([
-      User.find({ role: 'mentor', 'profile.consent': true }).select(MENTOR_FIELDS).sort({ name: 1 }).lean(),
+    const [mentorRecords, problems, requestRecords] = await Promise.all([
+      User.find({ role: 'mentor', 'profile.approvalStatus': "approved" }).select(MENTOR_FIELDS).sort({ name: 1 }).lean(),
       IndustryProblem.find({ status: 'open' }).select(PROBLEM_FIELDS).sort({ createdAt: -1 }).lean(),
-      populatedRequestQuery(MentorRequest.findOne({ mentee: req.auth.userId }).sort({ createdAt: -1 })),
+      populatedRequestQuery(MentorRequest.find({ mentee: req.auth.userId }).sort({ createdAt: -1 })),
     ]);
 
+    const requests = requestRecords.map(publicRequest);
     return res.json({
       mentors: mentorRecords.map(publicMentor),
       problems: problems.map((problem) => ({
@@ -66,7 +75,8 @@ export async function getStudentDashboard(req, res, next) {
         level: problem.level,
         source: problem.source,
       })),
-      request: publicRequest(requestRecord),
+      requests,
+      request: requests[0] || null,
     });
   } catch (error) {
     return next(error);
@@ -111,10 +121,16 @@ export async function createMentorRequest(req, res, next) {
       mentorSuggestion,
       path,
       note: note || '',
-      activeMentee: req.auth.userId,
     });
     await request.populate('mentor', MENTOR_FIELDS);
     if (problem) await request.populate('problem', PROBLEM_FIELDS);
+    await createNotification({
+      user: mentor._id,
+      request: request._id,
+      type: 'request',
+      title: 'New mentee request',
+      body: 'A student sent you a mentor request. Review it in your mentor portal.',
+    });
     return res.status(201).json({ request: publicRequest(request) });
   } catch (error) {
     if (error.code === 11000) {
@@ -139,10 +155,16 @@ export async function withdrawMentorRequest(req, res, next) {
     }
 
     request.status = 'withdrawn';
-    request.activeMentee = undefined;
     await request.save();
     await request.populate('mentor', MENTOR_FIELDS);
     if (request.problem) await request.populate('problem', PROBLEM_FIELDS);
+    await createNotification({
+      user: request.mentor._id,
+      request: request._id,
+      type: 'request',
+      title: 'Mentee request withdrawn',
+      body: 'A student withdrew their pending mentor request.',
+    });
     return res.json({ request: publicRequest(request) });
   } catch (error) {
     return next(error);
