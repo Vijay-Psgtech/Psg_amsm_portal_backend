@@ -6,8 +6,10 @@ const industryProblemSchema = new mongoose.Schema(
     dept: { type: String, required: true, trim: true, maxlength: 80 },
     level: { type: String, required: true, trim: true, maxlength: 40 },
     source: { type: String, required: true, trim: true, maxlength: 80 },
-    status: { type: String, enum: ['pending', 'open', 'closed'], default: 'open', required: true },
+    status: { type: String, enum: ['pending', 'open', 'closed', 'archived'], default: 'pending', required: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    reviewedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

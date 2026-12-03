@@ -17,39 +17,105 @@ function publicRecentRequest(request) {
   };
 }
 
-export async function getCoordinatorDashboard(_req, res, next) {
-  try {
-    const [mentorCount, menteeCount, coordinatorCount, requestGroups, openProblems, closedProblems, recentRecords, problems] =
-      await Promise.all([
-        User.countDocuments({ role: 'mentor' }),
-        User.countDocuments({ role: { $in: ['mentee', 'student'] } }),
-        User.countDocuments({ role: 'coordinator' }),
-        MentorRequest.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-        IndustryProblem.countDocuments({ status: 'open' }),
-        IndustryProblem.countDocuments({ status: 'closed' }),
-        MentorRequest.find()
-          .sort({ createdAt: -1 })
-          .limit(10)
-          .populate('mentee', 'name profile')
-          .populate('mentor', 'name profile')
-          .populate('problem', 'title')
-          .lean(),
-        IndustryProblem.find().select('title dept level source status createdAt').sort({ createdAt: -1 }).limit(10).lean(),
-      ]);
+function publicMenteeRequest(request) {
+  const mentor = request.mentor;
+  return {
+    id: request._id.toString(),
+    status: request.status,
+    path: request.path,
+    progressStep: request.progressStep,
+    mentor: mentor ? { name: mentor.profile?.name || mentor.name } : null,
+    assessment: request.assessment?.rating
+      ? { rating: request.assessment.rating, updatedAt: request.assessment.updatedAt }
+      : null,
+    sessions: (request.sessions || []).map((session) => ({
+      number: session.number,
+      scheduledAt: session.scheduledAt,
+      timezone: session.timezone,
+      meetingUrl: session.meetingUrl,
+      cancelledAt: session.cancelledAt,
+      heldAt: session.heldAt,
+      attendance: session.attendance,
+    })),
+  };
+}
 
-    const requests = Object.fromEntries(requestGroups.map(({ _id, count }) => [_id, count]));
+export async function getCoordinatorDashboard(req, res, next) {
+  try {
+    const department = req.auth.assignedDepartment;
+    const studentRecords = await User.find({
+      role: { $in: ['mentee', 'student'] },
+      'profile.dept': department,
+    })
+      .select('name profile.name profile.roll profile.dept profile.year profile.email')
+      .sort({ 'profile.name': 1, name: 1 })
+      .lean();
+    const menteeIds = studentRecords.map((student) => student._id);
+
+    const [
+      requestGroups,
+      requestRecords,
+      pendingProblems,
+      openProblems,
+      closedProblems,
+      archivedProblems,
+      problemRecords,
+    ] = await Promise.all([
+      MentorRequest.aggregate([
+        { $match: { mentee: { $in: menteeIds } } },
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+      ]),
+      MentorRequest.find({ mentee: { $in: menteeIds } })
+        .sort({ createdAt: -1 })
+        .populate('mentee', 'name profile')
+        .populate('mentor', 'name profile')
+        .populate('problem', 'title')
+        .lean(),
+      IndustryProblem.countDocuments({ dept: department, status: 'pending' }),
+      IndustryProblem.countDocuments({ dept: department, status: 'open' }),
+      IndustryProblem.countDocuments({ dept: department, status: 'closed' }),
+      IndustryProblem.countDocuments({ dept: department, status: 'archived' }),
+      IndustryProblem.find({ dept: department })
+        .select('title dept level source status createdAt reviewedAt createdBy')
+        .sort({ createdAt: -1 })
+        .lean(),
+    ]);
+
+    const requestCounts = Object.fromEntries(requestGroups.map(({ _id, count }) => [_id, count]));
+    const requestsByMentee = new Map();
+    for (const request of requestRecords) {
+      const menteeId = request.mentee?._id?.toString();
+      if (!menteeId) continue;
+      const list = requestsByMentee.get(menteeId) || [];
+      list.push(publicMenteeRequest(request));
+      requestsByMentee.set(menteeId, list);
+    }
+
     return res.json({
+      department,
       stats: {
-        mentors: mentorCount,
-        mentees: menteeCount,
-        coordinators: coordinatorCount,
+        mentees: studentRecords.length,
         requests: Object.fromEntries(
-          ['pending', 'accepted', 'declined', 'withdrawn'].map((status) => [status, requests[status] || 0])
+          ['pending', 'accepted', 'declined', 'withdrawn'].map((status) => [status, requestCounts[status] || 0])
         ),
-        problems: { open: openProblems, closed: closedProblems },
+        problems: {
+          pending: pendingProblems,
+          open: openProblems,
+          closed: closedProblems,
+          archived: archivedProblems,
+        },
       },
-      recentRequests: recentRecords.map(publicRecentRequest),
-      problems: problems.map((problem) => ({
+      mentees: studentRecords.map((student) => ({
+        id: student._id.toString(),
+        name: student.profile?.name || student.name,
+        roll: student.profile?.roll || '',
+        dept: student.profile?.dept || '',
+        year: student.profile?.year || '',
+        email: student.profile?.email || student.email || '',
+        requests: requestsByMentee.get(student._id.toString()) || [],
+      })),
+      recentRequests: requestRecords.slice(0, 10).map(publicRecentRequest),
+      problems: problemRecords.map((problem) => ({
         id: problem._id.toString(),
         title: problem.title,
         dept: problem.dept,
@@ -57,6 +123,8 @@ export async function getCoordinatorDashboard(_req, res, next) {
         source: problem.source,
         status: problem.status,
         createdAt: problem.createdAt,
+        reviewedAt: problem.reviewedAt,
+        manageable: problem.createdBy?.toString() === req.auth.userId,
       })),
     });
   } catch (error) {
