@@ -1,15 +1,12 @@
 import { Router } from 'express';
 import authenticate from '../middleware/authenticate.js';
+import requireRole from '../middleware/requireRole.js';
+import { USER_ROLES } from '../utils/roles.js';
 import { getCoordinatorDashboard } from '../controllers/coordinatorController.js';
 
 const router = Router();
 
-router.use(authenticate, (req, res, next) => {
-  if (req.auth.role !== 'coordinator') {
-    return res.status(403).json({ message: 'A program coordinator account is required.' });
-  }
-  return next();
-});
+router.use(authenticate, requireRole(USER_ROLES.COORDINATOR, 'A program coordinator account is required.'));
 
 router.get('/dashboard', getCoordinatorDashboard);
 

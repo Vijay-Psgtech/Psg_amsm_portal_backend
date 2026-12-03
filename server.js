@@ -11,6 +11,7 @@ import industryProblemRoutes from './routes/industryProblemRoutes.js';
 import mentorRoutes from './routes/mentorRoutes.js';
 import coordinatorRoutes from './routes/coordinatorRoutes.js';
 import principalRoutes from './routes/principalRoutes.js';
+import { isAllowedClientOrigin } from './utils/corsOrigin.js';
 
 dotenv.config();
 
@@ -23,7 +24,7 @@ const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (isAllowedClientOrigin(origin, allowedOrigins, process.env.NODE_ENV !== 'production')) {
         callback(null, true);
         return;
       }

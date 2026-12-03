@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
 import connectDB from '../config/db.js';
+import { USER_ROLES } from '../utils/roles.js';
 
 dotenv.config();
 
@@ -27,7 +28,7 @@ async function createPrincipal() {
 
   await connectDB();
   await User.create({
-    role: 'principal',
+    role: USER_ROLES.PRINCIPAL,
     name: process.env.PRINCIPAL_NAME.trim(),
     email,
     loginIdentifiers: [

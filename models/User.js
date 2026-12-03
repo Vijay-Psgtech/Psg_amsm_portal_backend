@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { STORED_USER_ROLES } from '../utils/roles.js';
 
 const resumeSchema = new mongoose.Schema(
   {
@@ -14,7 +15,7 @@ const userSchema = new mongoose.Schema(
   {
     role: {
       type: String,
-      enum: ['mentor', 'mentee', 'coordinator', 'principal'],
+      enum: STORED_USER_ROLES,
       required: true,
     },
     name: { type: String, required: true, trim: true },

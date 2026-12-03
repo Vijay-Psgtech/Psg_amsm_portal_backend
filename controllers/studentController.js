@@ -80,7 +80,7 @@ export async function getStudentDashboard(req, res, next) {
 
 export async function createMentorRequest(req, res, next) {
   try {
-    const { mentorId, problemId, mentorSuggestion, note, path } = req.body;
+    const { mentorId, problemId, mentorSuggestion, note, path } = req.body || {};
     if (!Object.hasOwn(PATH_TRACKS, path)) {
       return res.status(400).json({ message: 'Choose a valid mentorship path.' });
     }

@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
 import IndustryProblem from '../models/IndustryProblem.js';
 import MentorRequest from '../models/MentorRequest.js';
+import User from '../models/User.js';
 
 const MENTEE_FIELDS = 'name profile';
 const PROBLEM_FIELDS = 'title dept level source status';
-const POD_CAPACITY = 5;
+const STUDENTS_PER_POD = 5;
 
 function publicMentee(mentee) {
   const profile = mentee?.profile || {};
@@ -108,12 +109,17 @@ export async function updateMentorRequest(req, res, next) {
     }
 
     if (status === 'accepted') {
+      const mentor = await User.findById(req.auth.userId).select('profile.pods').lean();
+      const podCount = Number(mentor?.profile?.pods);
+      const podCapacity = Number.isInteger(podCount) && podCount >= 1 && podCount <= 2
+        ? podCount * STUDENTS_PER_POD
+        : STUDENTS_PER_POD;
       const activeMentees = await MentorRequest.countDocuments({
         mentor: req.auth.userId,
         status: 'accepted',
       });
-      if (activeMentees >= POD_CAPACITY) {
-        return res.status(409).json({ message: 'Your pod is full. Decline or finish an existing pairing before accepting another.' });
+      if (activeMentees >= podCapacity) {
+        return res.status(409).json({ message: `Your ${podCapacity}-student pod capacity is full. Decline or finish an existing pairing before accepting another.` });
       }
     }
 
