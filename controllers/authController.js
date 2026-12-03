@@ -50,6 +50,13 @@ const toPublicUser = (user) => ({
   name: user.name,
   email: user.email,
   profile: user.profile,
+  resume: user.resume
+    ? {
+        originalName: user.resume.originalName,
+        size: user.resume.size,
+        uploadedAt: user.resume.uploadedAt,
+      }
+    : null,
 });
 
 const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -241,6 +248,99 @@ export async function submitMentorResume(req, res, next) {
   }
 }
 
+export async function updateMentorProfile(req, res, next) {
+  let storedResumePath;
+  try {
+    let submittedProfile = req.body?.profile;
+    if (typeof submittedProfile === 'string') {
+      try {
+        submittedProfile = JSON.parse(submittedProfile);
+      } catch {
+        return res.status(400).json({ message: 'Profile details must be valid JSON.' });
+      }
+    }
+    if (!submittedProfile || typeof submittedProfile !== 'object' || Array.isArray(submittedProfile)) {
+      return res.status(400).json({ message: 'Profile details are required.' });
+    }
+    if (req.file && req.file.buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+      return res.status(400).json({ message: 'The uploaded file is not a valid PDF document.' });
+    }
+
+    const profile = Object.fromEntries(
+      Object.entries(submittedProfile)
+        .filter(([key]) => PROFILE_FIELDS.mentor.includes(key))
+        .map(([key, value]) => [
+          key,
+          typeof value === 'string'
+            ? value.trim()
+            : Array.isArray(value)
+              ? value.map((item) => String(item).trim())
+              : value,
+        ])
+    );
+    const missing = REQUIRED_FIELDS.mentor.filter((field) => {
+      const value = profile[field];
+      return Array.isArray(value) ? value.length === 0 : typeof value !== 'string' || value.length === 0;
+    });
+    if (missing.length > 0) {
+      return res.status(400).json({ message: `Complete the required profile fields: ${missing.join(', ')}.` });
+    }
+    if (!isValidEmail(profile.email)) {
+      return res.status(400).json({ message: 'Enter a valid email address.' });
+    }
+    if (profile.consent !== true) {
+      return res.status(400).json({ message: 'Please confirm the profile consent before saving.' });
+    }
+
+    profile.email = profile.email.toLowerCase();
+    const mentor = await User.findOne({ _id: req.auth.userId, role: 'mentor' }).select('+resume');
+    if (!mentor) return res.status(404).json({ message: 'Mentor profile not found.' });
+
+    let replacementResume;
+    if (req.file) {
+      replacementResume = await storeResume(req.file);
+      storedResumePath = replacementResume.storagePath;
+    }
+
+    const previousStorageName = mentor.resume?.storageName;
+    mentor.name = profile.name;
+    mentor.email = profile.email;
+    mentor.loginIdentifiers = [
+      ...new Set([
+        normalizeIdentifier(profile.email),
+        ...(profile.mobile ? [normalizeIdentifier(profile.mobile)] : []),
+      ]),
+    ];
+    mentor.profile = { ...(mentor.profile || {}), ...profile };
+    if (replacementResume) mentor.resume = replacementResume.resume;
+    mentor.markModified('profile');
+    await mentor.save();
+    storedResumePath = undefined;
+
+    if (replacementResume && isValidResumeStorageName(previousStorageName)) {
+      try {
+        await removeStoredFile(path.join(getResumeStorageDir(), previousStorageName));
+      } catch (cleanupError) {
+        console.error('Unable to remove the replaced mentor resume:', cleanupError);
+      }
+    }
+
+    return res.json({ user: toPublicUser(mentor) });
+  } catch (error) {
+    if (storedResumePath) {
+      try {
+        await removeStoredFile(storedResumePath);
+      } catch (cleanupError) {
+        console.error('Unable to remove an unclaimed mentor resume:', cleanupError);
+      }
+    }
+    if (error.code === 11000) {
+      return res.status(409).json({ message: 'An account already exists with that email or sign-in ID.' });
+    }
+    return next(error);
+  }
+}
+
 export async function login(req, res, next) {
   try {
     const body = req.body || {};
@@ -253,7 +353,7 @@ export async function login(req, res, next) {
     const user = await User.findOne({
       role: role === 'mentee' ? { $in: ['mentee', 'student'] } : role,
       loginIdentifiers: normalizeIdentifier(identifier),
-    }).select('+passwordHash');
+    }).select('+passwordHash +resume');
     const passwordMatches = user ? await bcrypt.compare(password, user.passwordHash) : false;
     if (!passwordMatches) {
       return res.status(401).json({ message: 'The profile type, sign-in ID or password is incorrect.' });
@@ -286,7 +386,7 @@ export async function login(req, res, next) {
 
 export async function currentUser(req, res, next) {
   try {
-    const user = await User.findById(req.auth.userId);
+    const user = await User.findById(req.auth.userId).select('+resume');
     if (!user || canonicalRole(user.role) !== req.auth.role) {
       clearSessionCookie(res, SESSION_COOKIE_PATH);
       clearSessionCookie(res, LEGACY_SESSION_COOKIE_PATH);

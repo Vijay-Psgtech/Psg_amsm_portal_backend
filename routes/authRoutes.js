@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { currentUser, login, logout, register, submitMentorResume } from '../controllers/authController.js';
 import {
   completePasswordReset,
   requestPasswordReset,
   verifyPasswordResetOtp,
 } from '../controllers/passwordResetController.js';
+import { currentUser, login, logout, register, submitMentorResume, updateMentorProfile } from '../controllers/authController.js';
 import authenticate from '../middleware/authenticate.js';
+import requireRole from '../middleware/requireRole.js';
 import resumeUpload from '../middleware/resumeUpload.js';
 
 const router = Router();
@@ -39,5 +40,6 @@ router.post('/password-reset/verify', passwordResetVerificationLimiter, verifyPa
 router.post('/password-reset/complete', passwordResetVerificationLimiter, completePasswordReset);
 router.post('/logout', logout);
 router.get('/me', authenticate, currentUser);
+router.put('/profile', authenticate, requireRole('mentor'), resumeUpload, updateMentorProfile);
 
 export default router;
