@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import path from 'node:path';
 import User from '../models/User.js';
 import { canonicalRole } from '../utils/roles.js';
+import { DEPARTMENTS } from '../utils/departments.js';
 import { getResumeStorageDir, isValidResumeStorageName } from '../utils/resumeStorage.js';
 
 const normalizeIdentifier = (value) => {
@@ -32,10 +33,7 @@ const PROFILE_FIELDS = {
     'name', 'roll', 'dept', 'year', 'email', 'mobile', 'tutor', 'path', 'industries', 'help',
     'skills', 'project', 'format', 'frequency', 'consent',
   ],
-  coordinator: [
-    'name', 'staffId', 'designation', 'dept', 'email', 'mobile', 'programRole', 'depts', 'batch',
-    'consent',
-  ],
+  coordinator: ['name', 'staffId', 'designation', 'dept', 'email', 'mobile', 'programRole', 'batch', 'consent'],
 };
 
 const REQUIRED_FIELDS = {
@@ -149,8 +147,12 @@ export async function register(req, res, next) {
     // if (profile.consent !== true) {
     //   return res.status(400).json({ message: 'Please confirm the profile consent before saving.' });
     // }
+    if (role === 'coordinator' && !DEPARTMENTS.includes(profile.dept)) {
+      return res.status(400).json({ message: 'Choose a valid department for your coordinator profile.' });
+    }
 
     profile.email = profile.email.toLowerCase();
+    if (role === 'coordinator') profile.assignedDepartment = profile.dept;
     let resume;
     if (role === 'mentor') {
       profile.approvalStatus = 'pending';
@@ -364,6 +366,11 @@ export async function login(req, res, next) {
         : 'Your mentor profile is awaiting principal approval. You can sign in after it is approved.';
       return res.status(403).json({ message });
     }
+    if (user.role === 'coordinator' && !DEPARTMENTS.includes(user.profile?.assignedDepartment || user.profile?.dept)) {
+      return res.status(403).json({
+        message: 'Your coordinator profile must have a valid department before you can access the dashboard.',
+      });
+    }
 
     const persistent = remember === true;
     const token = jwt.sign(
@@ -396,6 +403,13 @@ export async function currentUser(req, res, next) {
       clearSessionCookie(res, SESSION_COOKIE_PATH);
       clearSessionCookie(res, LEGACY_SESSION_COOKIE_PATH);
       return res.status(401).json({ message: 'Your mentor profile is awaiting principal approval.' });
+    }
+    if (user.role === 'coordinator' && !DEPARTMENTS.includes(user.profile?.assignedDepartment || user.profile?.dept)) {
+      clearSessionCookie(res, SESSION_COOKIE_PATH);
+      clearSessionCookie(res, LEGACY_SESSION_COOKIE_PATH);
+      return res.status(401).json({
+        message: 'Your coordinator profile must have a valid department. Please update your profile before signing in.',
+      });
     }
 
     return res.json({

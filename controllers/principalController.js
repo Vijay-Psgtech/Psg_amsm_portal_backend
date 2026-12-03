@@ -47,13 +47,14 @@ function publicMentor(mentor) {
 
 export async function getPrincipalDashboard(_req, res, next) {
   try {
-    const records = await User.find({ role: 'mentor' })
+    const mentorRecords = await User.find({ role: 'mentor' })
       .select('profile createdAt +resume')
       .sort({ createdAt: -1 })
       .lean();
-    const mentors = records.map(publicMentor);
+    const mentors = mentorRecords.map(publicMentor);
     return res.json({
       stats: {
+        registered: mentors.length,
         pending: mentors.filter((mentor) => mentor.approvalStatus === 'pending').length,
         approved: mentors.filter((mentor) => mentor.approvalStatus === 'approved').length,
         rejected: mentors.filter((mentor) => mentor.approvalStatus === 'rejected').length,
