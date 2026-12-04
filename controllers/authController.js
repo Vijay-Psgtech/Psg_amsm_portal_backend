@@ -361,8 +361,8 @@ export async function login(req, res, next) {
       return res.status(401).json({ message: 'The profile type, sign-in ID or password is incorrect.' });
     }
     if (user.role === 'mentor' && user.profile?.approvalStatus !== 'approved') {
-      const message = user.profile?.approvalStatus === 'rejected'
-        ? 'Your mentor profile was not approved. Contact the program office for next steps.'
+      const message = ['on_hold', 'rejected'].includes(user.profile?.approvalStatus)
+        ? `Your mentor profile is on hold.${user.profile?.approvalMessage ? ` ${user.profile.approvalMessage}` : ''}`
         : 'Your mentor profile is awaiting principal approval. You can sign in after it is approved.';
       return res.status(403).json({ message });
     }
