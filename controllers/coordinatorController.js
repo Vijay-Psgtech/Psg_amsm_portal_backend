@@ -1,6 +1,32 @@
+import mongoose from 'mongoose';
 import IndustryProblem from '../models/IndustryProblem.js';
 import MentorRequest from '../models/MentorRequest.js';
 import User from '../models/User.js';
+
+function publicMentorReview(mentor) {
+  const profile = mentor.profile || {};
+  const review = profile.hodReview?.department === profile.studyDepartment
+    && ['yes', 'no'].includes(profile.hodReview?.decision)
+    ? profile.hodReview
+    : null;
+  return {
+    id: mentor._id.toString(),
+    name: profile.name || mentor.name,
+    email: profile.email || mentor.email || '',
+    studyDepartment: profile.studyDepartment || '',
+    degree: profile.degree || '',
+    batch: profile.batch || '',
+    currentRole: profile.role || '',
+    organization: profile.org || '',
+    industry: profile.industry || '',
+    experience: profile.experience || '',
+    expertise: profile.expertise || '',
+    bio: profile.bio || '',
+    tracks: profile.tracks || [],
+    recommendation: review?.decision || null,
+    reviewedAt: review?.reviewedAt || null,
+  };
+}
 
 function publicRecentRequest(request) {
   const mentee = request.mentee;
@@ -53,6 +79,7 @@ export async function getCoordinatorDashboard(req, res, next) {
     const menteeIds = studentRecords.map((student) => student._id);
 
     const [
+      mentorRecords,
       requestGroups,
       requestRecords,
       pendingProblems,
@@ -61,6 +88,16 @@ export async function getCoordinatorDashboard(req, res, next) {
       archivedProblems,
       problemRecords,
     ] = await Promise.all([
+      req.auth.isHod
+        ? User.find({
+            role: 'mentor',
+            'profile.studyDepartment': department,
+            'profile.approvalStatus': { $ne: 'approved' },
+          })
+            .select('name email profile')
+            .sort({ 'profile.name': 1, name: 1 })
+            .lean()
+        : Promise.resolve([]),
       MentorRequest.aggregate([
         { $match: { mentee: { $in: menteeIds } } },
         { $group: { _id: '$status', count: { $sum: 1 } } },
@@ -93,6 +130,7 @@ export async function getCoordinatorDashboard(req, res, next) {
 
     return res.json({
       department,
+      canReviewMentors: Boolean(req.auth.isHod),
       stats: {
         mentees: studentRecords.length,
         requests: Object.fromEntries(
@@ -114,6 +152,7 @@ export async function getCoordinatorDashboard(req, res, next) {
         email: student.profile?.email || student.email || '',
         requests: requestsByMentee.get(student._id.toString()) || [],
       })),
+      mentorReviews: mentorRecords.map(publicMentorReview),
       recentRequests: requestRecords.slice(0, 10).map(publicRecentRequest),
       problems: problemRecords.map((problem) => ({
         id: problem._id.toString(),
@@ -126,6 +165,55 @@ export async function getCoordinatorDashboard(req, res, next) {
         reviewedAt: problem.reviewedAt,
         manageable: problem.createdBy?.toString() === req.auth.userId,
       })),
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function reviewDepartmentMentor(req, res, next) {
+  try {
+    if (req.auth?.isHod !== true) {
+      return res.status(403).json({ message: 'Only the department HoD can submit a mentor recommendation.' });
+    }
+    const { mentorId } = req.params;
+    const { decision } = req.body || {};
+    if (!mongoose.isValidObjectId(mentorId)) {
+      return res.status(400).json({ message: 'Choose a valid mentor profile.' });
+    }
+    if (!['yes', 'no'].includes(decision)) {
+      return res.status(400).json({ message: 'Choose yes or no for the HoD recommendation.' });
+    }
+
+    const mentor = await User.findOne({
+      _id: mentorId,
+      role: 'mentor',
+      'profile.studyDepartment': req.auth.assignedDepartment,
+      'profile.approvalStatus': { $ne: 'approved' },
+    }).select('profile');
+    if (!mentor) {
+      return res.status(404).json({ message: 'Mentor profile not found in your department.' });
+    }
+
+    const reviewedAt = new Date();
+    mentor.profile = {
+      ...(mentor.profile || {}),
+      hodReview: {
+        decision,
+        department: req.auth.assignedDepartment,
+        reviewerId: req.auth.userId,
+        reviewedAt,
+      },
+    };
+    mentor.markModified('profile');
+    await mentor.save();
+
+    return res.json({
+      review: {
+        mentorId: mentor._id.toString(),
+        decision,
+        reviewedAt,
+      },
     });
   } catch (error) {
     return next(error);

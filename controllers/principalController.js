@@ -10,6 +10,7 @@ const MENTOR_PROFILE_FIELDS = [
   'name',
   'batch',
   'degree',
+  'studyDepartment',
   'email',
   'mobile',
   'city',
@@ -32,10 +33,18 @@ const MENTOR_PROFILE_FIELDS = [
 function publicMentor(mentor) {
   const profile = mentor.profile || {};
   const approvalStatus = profile.approvalStatus === 'rejected' ? 'on_hold' : profile.approvalStatus || 'pending';
+  const hodReview = profile.hodReview?.department === profile.studyDepartment
+    && ['yes', 'no'].includes(profile.hodReview?.decision)
+    ? {
+        decision: profile.hodReview.decision,
+        reviewedAt: profile.hodReview.reviewedAt,
+      }
+    : null;
   return {
     id: mentor._id.toString(),
     approvalStatus,
     reviewMessage: profile.approvalMessage || '',
+    hodReview,
     createdAt: mentor.createdAt,
     profile: Object.fromEntries(MENTOR_PROFILE_FIELDS.map((field) => [field, profile[field] ?? ''])),
     resume: mentor.resume
@@ -89,6 +98,15 @@ export async function reviewMentor(req, res, next) {
     if (!mentor) return res.status(404).json({ message: 'Mentor profile not found.' });
     if (decision === 'approved' && !mentor.resume?.storageName) {
       return res.status(409).json({ message: 'A resume must be on file before this mentor can be approved.' });
+    }
+    if (
+      mentor.profile?.studyDepartment
+      && (
+        mentor.profile.hodReview?.department !== mentor.profile.studyDepartment
+        || !['yes', 'no'].includes(mentor.profile.hodReview?.decision)
+      )
+    ) {
+      return res.status(409).json({ message: 'The mentor’s department HoD must submit a recommendation before final review.' });
     }
 
     const previousStatus = mentor.profile?.approvalStatus === 'rejected'
