@@ -250,9 +250,14 @@ export async function submitMentorResume(req, res, next) {
   }
 }
 
-export async function updateMentorProfile(req, res, next) {
+export async function updateProfile(req, res, next) {
   let storedResumePath;
   try {
+    const role = canonicalRole(req.auth.role);
+    if (!['mentor', 'mentee', 'coordinator'].includes(role)) {
+      return res.status(403).json({ message: 'This account type cannot edit a profile here.' });
+    }
+
     let submittedProfile = req.body?.profile;
     if (typeof submittedProfile === 'string') {
       try {
@@ -264,13 +269,16 @@ export async function updateMentorProfile(req, res, next) {
     if (!submittedProfile || typeof submittedProfile !== 'object' || Array.isArray(submittedProfile)) {
       return res.status(400).json({ message: 'Profile details are required.' });
     }
+    if (role !== 'mentor' && req.file) {
+      return res.status(400).json({ message: 'Resume uploads are only accepted for mentor profiles.' });
+    }
     if (req.file && req.file.buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
       return res.status(400).json({ message: 'The uploaded file is not a valid PDF document.' });
     }
 
     const profile = Object.fromEntries(
       Object.entries(submittedProfile)
-        .filter(([key]) => PROFILE_FIELDS.mentor.includes(key))
+        .filter(([key]) => PROFILE_FIELDS[role].includes(key))
         .map(([key, value]) => [
           key,
           typeof value === 'string'
@@ -280,7 +288,7 @@ export async function updateMentorProfile(req, res, next) {
               : value,
         ])
     );
-    const missing = REQUIRED_FIELDS.mentor.filter((field) => {
+    const missing = REQUIRED_FIELDS[role].filter((field) => {
       const value = profile[field];
       return Array.isArray(value) ? value.length === 0 : typeof value !== 'string' || value.length === 0;
     });
@@ -290,13 +298,21 @@ export async function updateMentorProfile(req, res, next) {
     if (!isValidEmail(profile.email)) {
       return res.status(400).json({ message: 'Enter a valid email address.' });
     }
-    if (profile.consent !== true) {
+    if (role === 'mentee' && !profile.email.toLowerCase().endsWith('@psgtech.ac.in')) {
+      return res.status(400).json({ message: 'Enter your @psgtech.ac.in college email address.' });
+    }
+    if (role === 'coordinator' && !DEPARTMENTS.includes(profile.dept)) {
+      return res.status(400).json({ message: 'Choose a valid department.' });
+    }
+    if (role === 'mentor' && profile.consent !== true) {
       return res.status(400).json({ message: 'Please confirm the profile consent before saving.' });
     }
 
     profile.email = profile.email.toLowerCase();
-    const mentor = await User.findOne({ _id: req.auth.userId, role: 'mentor' }).select('+resume');
-    if (!mentor) return res.status(404).json({ message: 'Mentor profile not found.' });
+    const user = await User.findById(req.auth.userId).select('+resume');
+    if (!user || canonicalRole(user.role) !== role) {
+      return res.status(404).json({ message: 'Profile not found.' });
+    }
 
     let replacementResume;
     if (req.file) {
@@ -304,19 +320,23 @@ export async function updateMentorProfile(req, res, next) {
       storedResumePath = replacementResume.storagePath;
     }
 
-    const previousStorageName = mentor.resume?.storageName;
-    mentor.name = profile.name;
-    mentor.email = profile.email;
-    mentor.loginIdentifiers = [
-      ...new Set([
-        normalizeIdentifier(profile.email),
-        ...(profile.mobile ? [normalizeIdentifier(profile.mobile)] : []),
-      ]),
+    const previousStorageName = user.resume?.storageName;
+    user.name = profile.name;
+    user.email = profile.email;
+    user.loginIdentifiers = [
+      normalizeIdentifier(profile.email),
+      ...(role === 'mentor' && profile.mobile ? [normalizeIdentifier(profile.mobile)] : []),
+      ...(role === 'mentee' ? [normalizeIdentifier(profile.roll)] : []),
+      ...(role === 'coordinator' ? [normalizeIdentifier(profile.staffId)] : []),
     ];
-    mentor.profile = { ...(mentor.profile || {}), ...profile };
-    if (replacementResume) mentor.resume = replacementResume.resume;
-    mentor.markModified('profile');
-    await mentor.save();
+    user.profile = {
+      ...(user.profile || {}),
+      ...profile,
+      ...(role === 'coordinator' ? { assignedDepartment: profile.dept } : {}),
+    };
+    if (replacementResume) user.resume = replacementResume.resume;
+    user.markModified('profile');
+    await user.save();
     storedResumePath = undefined;
 
     if (replacementResume && isValidResumeStorageName(previousStorageName)) {
@@ -327,7 +347,7 @@ export async function updateMentorProfile(req, res, next) {
       }
     }
 
-    return res.json({ user: toPublicUser(mentor) });
+    return res.json({ user: toPublicUser(user) });
   } catch (error) {
     if (storedResumePath) {
       try {
