@@ -60,7 +60,7 @@ async function populatedRequestQuery(query) {
 export async function getStudentDashboard(req, res, next) {
   try {
     const [mentorRecords, problems, requestRecords] = await Promise.all([
-      User.find({ role: 'mentor', 'profile.consent': true }).select(MENTOR_FIELDS).sort({ name: 1 }).lean(),
+      User.find({ role: 'mentor', 'profile.approvalStatus': "approved" }).select(MENTOR_FIELDS).sort({ name: 1 }).lean(),
       IndustryProblem.find({ status: 'open' }).select(PROBLEM_FIELDS).sort({ createdAt: -1 }).lean(),
       populatedRequestQuery(MentorRequest.find({ mentee: req.auth.userId }).sort({ createdAt: -1 })),
     ]);
@@ -102,7 +102,7 @@ export async function createMentorRequest(req, res, next) {
       return res.status(400).json({ message: 'Your note must be 1,000 characters or fewer.' });
     }
 
-    const mentor = await User.findOne({ _id: mentorId, role: 'mentor', 'profile.consent': true }).select(MENTOR_FIELDS);
+    const mentor = await User.findOne({ _id: mentorId, role: 'mentor', 'profile.approvalStatus': "approved" }).select(MENTOR_FIELDS);
     if (!mentor) return res.status(404).json({ message: 'That mentor is no longer available.' });
     if (!Array.isArray(mentor.profile?.tracks) || !mentor.profile.tracks.includes(PATH_TRACKS[path])) {
       return res.status(400).json({ message: 'That mentor does not offer the selected mentorship path.' });

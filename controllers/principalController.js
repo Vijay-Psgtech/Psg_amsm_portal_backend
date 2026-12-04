@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import mongoose from 'mongoose';
 import path from 'node:path';
+import { sendMentorReviewEmail } from '../config/mailer.js';
 import User from '../models/User.js';
 import { getResumeStorageDir, isValidResumeStorageName } from '../utils/resumeStorage.js';
 import { sendMentorDecisionEmail } from '../services/mail.js';
@@ -10,7 +11,7 @@ const MENTOR_PROFILE_FIELDS = [
   'name',
   'batch',
   'degree',
-  'departmentStudied',
+  'studyDepartment',
   'email',
   'mobile',
   'city',
@@ -32,14 +33,19 @@ const MENTOR_PROFILE_FIELDS = [
 
 function publicMentor(mentor) {
   const profile = mentor.profile || {};
+  const approvalStatus = profile.approvalStatus === 'rejected' ? 'on_hold' : profile.approvalStatus || 'pending';
+  const hodReview = profile.hodReview?.department === profile.studyDepartment
+    && ['yes', 'no'].includes(profile.hodReview?.decision)
+    ? {
+        decision: profile.hodReview.decision,
+        reviewedAt: profile.hodReview.reviewedAt,
+      }
+    : null;
   return {
     id: mentor._id.toString(),
-    approvalStatus: profile.approvalStatus || 'pending',
-    hodReview: profile.hodReview
-      ? { decision: profile.hodReview.decision, reviewedAt: profile.hodReview.reviewedAt || null }
-      : null,
-    finalDecisionEmailStatus: profile.finalDecisionEmailStatus || '',
-    finalDecisionEmailSentAt: profile.finalDecisionEmailSentAt || null,
+    approvalStatus,
+    reviewMessage: profile.approvalMessage || '',
+    hodReview,
     createdAt: mentor.createdAt,
     profile: Object.fromEntries(MENTOR_PROFILE_FIELDS.map((field) => [field, profile[field] ?? ''])),
     resume: mentor.resume
@@ -64,7 +70,6 @@ export async function getPrincipalDashboard(_req, res, next) {
         registered: mentors.length,
         pending: mentors.filter((mentor) => mentor.approvalStatus === 'pending').length,
         approved: mentors.filter((mentor) => mentor.approvalStatus === 'approved').length,
-        rejected: mentors.filter((mentor) => mentor.approvalStatus === 'rejected').length,
         on_hold: mentors.filter((mentor) => mentor.approvalStatus === 'on_hold').length,
       },
       mentors,
@@ -77,12 +82,17 @@ export async function getPrincipalDashboard(_req, res, next) {
 export async function reviewMentor(req, res, next) {
   try {
     const { mentorId } = req.params;
-    const { decision } = req.body || {};
+    const { decision, message: rawMessage } = req.body || {};
     if (!mongoose.isValidObjectId(mentorId)) {
       return res.status(400).json({ message: 'Choose a valid mentor profile.' });
     }
     if (!['approved', 'on_hold'].includes(decision)) {
       return res.status(400).json({ message: 'Choose approve or put this mentor profile on hold.' });
+    }
+
+    const message = typeof rawMessage === 'string' ? rawMessage.trim() : '';
+    if (decision === 'on_hold' && (!message || message.length > 1000)) {
+      return res.status(400).json({ message: 'Enter an on-hold message of 1–1,000 characters.' });
     }
 
     const mentor = await User.findOne({ _id: mentorId, role: 'mentor' }).select('name email profile createdAt +resume');
@@ -93,40 +103,45 @@ export async function reviewMentor(req, res, next) {
     if (decision === 'approved' && !mentor.resume?.storageName) {
       return res.status(409).json({ message: 'A resume must be on file before this mentor can be approved.' });
     }
+    if (
+      mentor.profile?.studyDepartment
+      && (
+        mentor.profile.hodReview?.department !== mentor.profile.studyDepartment
+        || !['yes', 'no'].includes(mentor.profile.hodReview?.decision)
+      )
+    ) {
+      return res.status(409).json({ message: 'The mentor’s department HoD must submit a recommendation before final review.' });
+    }
 
-    const alreadySent = mentor.profile?.approvalStatus === decision
-      && mentor.profile?.finalDecisionEmailStatus === 'sent';
+    const previousStatus = mentor.profile?.approvalStatus === 'rejected'
+      ? 'on_hold'
+      : mentor.profile?.approvalStatus || 'pending';
+    const statusChanged = previousStatus !== decision;
     mentor.profile = {
       ...(mentor.profile || {}),
       approvalStatus: decision,
-      ...(!alreadySent ? { finalDecisionEmailStatus: 'pending' } : {}),
+      approvalMessage: decision === 'on_hold' ? message : '',
     };
     mentor.markModified('profile');
     await mentor.save();
 
-    if (alreadySent) {
-      return res.json({ mentor: publicMentor(mentor), emailDelivery: { sent: true, message: 'Decision email was already sent.' } });
+    let emailSent = null;
+    if (statusChanged) {
+      try {
+        await sendMentorReviewEmail({
+          to: mentor.email,
+          name: mentor.name,
+          status: decision,
+          message,
+        });
+        emailSent = true;
+      } catch (error) {
+        console.error('Mentor review email delivery failed:', error.message);
+        emailSent = false;
+      }
     }
 
-    let emailDelivery;
-    try {
-      await sendMentorDecisionEmail({
-        email: mentor.email,
-        name: mentor.profile?.name || mentor.name,
-        decision,
-      });
-      mentor.profile.finalDecisionEmailStatus = 'sent';
-      mentor.profile.finalDecisionEmailSentAt = new Date();
-      emailDelivery = { sent: true, message: 'Decision email sent to the mentor.' };
-    } catch (error) {
-      console.error('Unable to deliver mentor decision email:', error.message);
-      mentor.profile.finalDecisionEmailStatus = 'failed';
-      mentor.profile.finalDecisionEmailSentAt = null;
-      emailDelivery = { sent: false, message: `Decision saved, but the email could not be sent: ${error.message}` };
-    }
-    mentor.markModified('profile');
-    await mentor.save();
-    return res.json({ mentor: publicMentor(mentor), emailDelivery });
+    return res.json({ mentor: publicMentor(mentor), emailSent });
   } catch (error) {
     return next(error);
   }
