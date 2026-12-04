@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import mongoose from 'mongoose';
 import path from 'node:path';
+import { sendMentorReviewEmail } from '../config/mailer.js';
 import User from '../models/User.js';
 import { getResumeStorageDir, isValidResumeStorageName } from '../utils/resumeStorage.js';
 
@@ -30,9 +31,11 @@ const MENTOR_PROFILE_FIELDS = [
 
 function publicMentor(mentor) {
   const profile = mentor.profile || {};
+  const approvalStatus = profile.approvalStatus === 'rejected' ? 'on_hold' : profile.approvalStatus || 'pending';
   return {
     id: mentor._id.toString(),
-    approvalStatus: profile.approvalStatus || 'pending',
+    approvalStatus,
+    reviewMessage: profile.approvalMessage || '',
     createdAt: mentor.createdAt,
     profile: Object.fromEntries(MENTOR_PROFILE_FIELDS.map((field) => [field, profile[field] ?? ''])),
     resume: mentor.resume
@@ -57,7 +60,7 @@ export async function getPrincipalDashboard(_req, res, next) {
         registered: mentors.length,
         pending: mentors.filter((mentor) => mentor.approvalStatus === 'pending').length,
         approved: mentors.filter((mentor) => mentor.approvalStatus === 'approved').length,
-        rejected: mentors.filter((mentor) => mentor.approvalStatus === 'rejected').length,
+        on_hold: mentors.filter((mentor) => mentor.approvalStatus === 'on_hold').length,
       },
       mentors,
     });
@@ -69,24 +72,54 @@ export async function getPrincipalDashboard(_req, res, next) {
 export async function reviewMentor(req, res, next) {
   try {
     const { mentorId } = req.params;
-    const { decision } = req.body || {};
+    const { decision, message: rawMessage } = req.body || {};
     if (!mongoose.isValidObjectId(mentorId)) {
       return res.status(400).json({ message: 'Choose a valid mentor profile.' });
     }
-    if (!['approved', 'rejected'].includes(decision)) {
-      return res.status(400).json({ message: 'Choose approve or reject for this mentor profile.' });
+    if (!['approved', 'on_hold'].includes(decision)) {
+      return res.status(400).json({ message: 'Choose approve or put this mentor profile on hold.' });
     }
 
-    const mentor = await User.findOne({ _id: mentorId, role: 'mentor' }).select('profile createdAt +resume');
+    const message = typeof rawMessage === 'string' ? rawMessage.trim() : '';
+    if (decision === 'on_hold' && (!message || message.length > 1000)) {
+      return res.status(400).json({ message: 'Enter an on-hold message of 1–1,000 characters.' });
+    }
+
+    const mentor = await User.findOne({ _id: mentorId, role: 'mentor' }).select('name email profile createdAt +resume');
     if (!mentor) return res.status(404).json({ message: 'Mentor profile not found.' });
     if (decision === 'approved' && !mentor.resume?.storageName) {
       return res.status(409).json({ message: 'A resume must be on file before this mentor can be approved.' });
     }
 
-    mentor.profile = { ...(mentor.profile || {}), approvalStatus: decision };
+    const previousStatus = mentor.profile?.approvalStatus === 'rejected'
+      ? 'on_hold'
+      : mentor.profile?.approvalStatus || 'pending';
+    const statusChanged = previousStatus !== decision;
+    mentor.profile = {
+      ...(mentor.profile || {}),
+      approvalStatus: decision,
+      approvalMessage: decision === 'on_hold' ? message : '',
+    };
     mentor.markModified('profile');
     await mentor.save();
-    return res.json({ mentor: publicMentor(mentor) });
+
+    let emailSent = null;
+    if (statusChanged) {
+      try {
+        await sendMentorReviewEmail({
+          to: mentor.email,
+          name: mentor.name,
+          status: decision,
+          message,
+        });
+        emailSent = true;
+      } catch (error) {
+        console.error('Mentor review email delivery failed:', error.message);
+        emailSent = false;
+      }
+    }
+
+    return res.json({ mentor: publicMentor(mentor), emailSent });
   } catch (error) {
     return next(error);
   }
