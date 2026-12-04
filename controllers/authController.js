@@ -330,6 +330,13 @@ export async function updateProfile(req, res, next) {
     if (!user || canonicalRole(user.role) !== role) {
       return res.status(404).json({ message: 'Profile not found.' });
     }
+    if (
+      role === 'coordinator'
+      && user.profile?.programRole
+      && profile.programRole !== user.profile.programRole
+    ) {
+      return res.status(400).json({ message: 'Your program-team role cannot be changed after profile creation.' });
+    }
 
     let replacementResume;
     if (req.file) {
