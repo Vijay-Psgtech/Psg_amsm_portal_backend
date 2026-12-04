@@ -25,7 +25,7 @@ const clearSessionCookie = (res, path) =>
 
 const PROFILE_FIELDS = {
   mentor: [
-    'name', 'batch', 'degree', 'email', 'mobile', 'city', 'linkedin', 'role', 'org', 'industry',
+    'name', 'batch', 'degree', 'studyDepartment', 'email', 'mobile', 'city', 'linkedin', 'role', 'org', 'industry',
     'experience', 'expertise', 'bio', 'tracks', 'pods', 'format', 'slots', 'timezone', 'problem',
     'consent',
   ],
@@ -37,9 +37,14 @@ const PROFILE_FIELDS = {
 };
 
 const REQUIRED_FIELDS = {
-  mentor: ['name', 'batch', 'email', 'city', 'role', 'org', 'industry', 'experience', 'bio', 'tracks'],
+  mentor: ['name', 'batch', 'studyDepartment', 'email', 'city', 'role', 'org', 'industry', 'experience', 'bio', 'tracks'],
   mentee: ['name', 'roll', 'dept', 'year', 'email', 'path', 'help'],
   coordinator: ['name', 'staffId', 'designation', 'dept', 'email', 'programRole'],
+};
+const COORDINATOR_ACCOUNT_ROLES = {
+  'Faculty coordinator': 'faculty_coordinator',
+  'Department tutor': 'tutor',
+  'Head of Department (HOD)': 'hod',
 };
 const hasRole = (role) => Object.hasOwn(PROFILE_FIELDS, role);
 const toPublicUser = (user) => ({
@@ -144,11 +149,17 @@ export async function register(req, res, next) {
     if (!isValidEmail(profile.email)) {
       return res.status(400).json({ message: 'Enter a valid email address.' });
     }
+    if (role === 'mentor' && !DEPARTMENTS.includes(profile.studyDepartment)) {
+      return res.status(400).json({ message: 'Choose the department where you studied at PSG Tech.' });
+    }
     // if (profile.consent !== true) {
     //   return res.status(400).json({ message: 'Please confirm the profile consent before saving.' });
     // }
     if (role === 'coordinator' && !DEPARTMENTS.includes(profile.dept)) {
       return res.status(400).json({ message: 'Choose a valid department for your coordinator profile.' });
+    }
+    if (role === 'coordinator' && !Object.hasOwn(COORDINATOR_ACCOUNT_ROLES, profile.programRole)) {
+      return res.status(400).json({ message: 'Choose a valid program-team role.' });
     }
 
     profile.email = profile.email.toLowerCase();
@@ -167,7 +178,7 @@ export async function register(req, res, next) {
     if (role === 'coordinator') loginIdentifiers.push(normalizeIdentifier(profile.staffId));
 
     const user = await User.create({
-      role,
+      role: role === 'coordinator' ? COORDINATOR_ACCOUNT_ROLES[profile.programRole] : role,
       name: profile.name,
       email: profile.email,
       loginIdentifiers,
@@ -298,11 +309,17 @@ export async function updateProfile(req, res, next) {
     if (!isValidEmail(profile.email)) {
       return res.status(400).json({ message: 'Enter a valid email address.' });
     }
+    if (role === 'mentor' && !DEPARTMENTS.includes(profile.studyDepartment)) {
+      return res.status(400).json({ message: 'Choose the department where you studied at PSG Tech.' });
+    }
     if (role === 'mentee' && !profile.email.toLowerCase().endsWith('@psgtech.ac.in')) {
       return res.status(400).json({ message: 'Enter your @psgtech.ac.in college email address.' });
     }
     if (role === 'coordinator' && !DEPARTMENTS.includes(profile.dept)) {
       return res.status(400).json({ message: 'Choose a valid department.' });
+    }
+    if (role === 'coordinator' && !Object.hasOwn(COORDINATOR_ACCOUNT_ROLES, profile.programRole)) {
+      return res.status(400).json({ message: 'Choose a valid program-team role.' });
     }
     if (role === 'mentor' && profile.consent !== true) {
       return res.status(400).json({ message: 'Please confirm the profile consent before saving.' });
@@ -334,6 +351,7 @@ export async function updateProfile(req, res, next) {
       ...profile,
       ...(role === 'coordinator' ? { assignedDepartment: profile.dept } : {}),
     };
+    if (role === 'coordinator') user.role = COORDINATOR_ACCOUNT_ROLES[profile.programRole];
     if (replacementResume) user.resume = replacementResume.resume;
     user.markModified('profile');
     await user.save();
@@ -373,7 +391,11 @@ export async function login(req, res, next) {
     }
 
     const user = await User.findOne({
-      role: role === 'mentee' ? { $in: ['mentee', 'student'] } : role,
+      role: role === 'mentee'
+        ? { $in: ['mentee', 'student'] }
+        : role === 'coordinator'
+          ? { $in: ['coordinator', 'hod', 'tutor', 'faculty_coordinator'] }
+          : role,
       loginIdentifiers: normalizeIdentifier(identifier),
     }).select('+passwordHash +resume');
     const passwordMatches = user ? await bcrypt.compare(password, user.passwordHash) : false;
@@ -386,7 +408,7 @@ export async function login(req, res, next) {
         : 'Your mentor profile is awaiting principal approval. You can sign in after it is approved.';
       return res.status(403).json({ message });
     }
-    if (user.role === 'coordinator' && !DEPARTMENTS.includes(user.profile?.assignedDepartment || user.profile?.dept)) {
+    if (canonicalRole(user.role) === 'coordinator' && !DEPARTMENTS.includes(user.profile?.assignedDepartment || user.profile?.dept)) {
       return res.status(403).json({
         message: 'Your coordinator profile must have a valid department before you can access the dashboard.',
       });
@@ -424,7 +446,7 @@ export async function currentUser(req, res, next) {
       clearSessionCookie(res, LEGACY_SESSION_COOKIE_PATH);
       return res.status(401).json({ message: 'Your mentor profile is awaiting principal approval.' });
     }
-    if (user.role === 'coordinator' && !DEPARTMENTS.includes(user.profile?.assignedDepartment || user.profile?.dept)) {
+    if (canonicalRole(user.role) === 'coordinator' && !DEPARTMENTS.includes(user.profile?.assignedDepartment || user.profile?.dept)) {
       clearSessionCookie(res, SESSION_COOKIE_PATH);
       clearSessionCookie(res, LEGACY_SESSION_COOKIE_PATH);
       return res.status(401).json({

@@ -101,7 +101,7 @@ async function loadMentorDashboard(mentorId) {
     }).select(PROBLEM_FIELDS).sort({ createdAt: -1 }).lean(),
     User.find({
       role: 'mentor',
-      'profile.consent': true,
+      'profile.approvalStatus': "approved",
       _id: { $ne: mentorId },
     }).select(MENTOR_FIELDS).sort({ name: 1 }).lean(),
     MentorRequest.aggregate([
