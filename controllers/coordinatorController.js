@@ -1,6 +1,39 @@
 import IndustryProblem from '../models/IndustryProblem.js';
 import MentorRequest from '../models/MentorRequest.js';
+import mongoose from 'mongoose';
 import User from '../models/User.js';
+import { DEPARTMENTS } from '../utils/departments.js';
+
+const HOD_ROLE = 'Head of Department (HOD)';
+
+function publicDepartmentMentor(mentor) {
+  const profile = mentor.profile || {};
+  return {
+    id: mentor._id.toString(),
+    name: profile.name || mentor.name,
+    email: profile.email || mentor.email,
+    departmentStudied: profile.departmentStudied || '',
+    batch: profile.batch || '',
+    degree: profile.degree || '',
+    mobile: profile.mobile || '',
+    city: profile.city || '',
+    linkedin: profile.linkedin || '',
+    role: profile.role || '',
+    org: profile.org || '',
+    industry: profile.industry || '',
+    experience: profile.experience || '',
+    expertise: profile.expertise || '',
+    bio: profile.bio || '',
+    tracks: profile.tracks || [],
+    pods: profile.pods || '',
+    format: profile.format || '',
+    slots: profile.slots || [],
+    timezone: profile.timezone || '',
+    problem: profile.problem || '',
+    hodReview: profile.hodReview?.decision || '',
+    hodReviewedAt: profile.hodReview?.reviewedAt || null,
+  };
+}
 
 function publicRecentRequest(request) {
   const mentee = request.mentee;
@@ -60,6 +93,7 @@ export async function getCoordinatorDashboard(req, res, next) {
       closedProblems,
       archivedProblems,
       problemRecords,
+      mentorRecords,
     ] = await Promise.all([
       MentorRequest.aggregate([
         { $match: { mentee: { $in: menteeIds } } },
@@ -79,6 +113,16 @@ export async function getCoordinatorDashboard(req, res, next) {
         .select('title dept level source status createdAt reviewedAt createdBy')
         .sort({ createdAt: -1 })
         .lean(),
+      req.auth.programRole === HOD_ROLE
+        ? User.find({
+            role: 'mentor',
+            'profile.departmentStudied': department,
+            'profile.approvalStatus': 'pending',
+          })
+            .select('name email profile.name profile.departmentStudied profile.batch profile.degree profile.mobile profile.city profile.linkedin profile.role profile.org profile.industry profile.experience profile.expertise profile.bio profile.tracks profile.pods profile.format profile.slots profile.timezone profile.problem profile.hodReview')
+            .sort({ createdAt: -1 })
+            .lean()
+        : Promise.resolve([]),
     ]);
 
     const requestCounts = Object.fromEntries(requestGroups.map(({ _id, count }) => [_id, count]));
@@ -93,6 +137,8 @@ export async function getCoordinatorDashboard(req, res, next) {
 
     return res.json({
       department,
+      mentorReviewEnabled: req.auth.programRole === HOD_ROLE,
+      mentors: mentorRecords.map(publicDepartmentMentor),
       stats: {
         mentees: studentRecords.length,
         requests: Object.fromEntries(
@@ -127,6 +173,48 @@ export async function getCoordinatorDashboard(req, res, next) {
         manageable: problem.createdBy?.toString() === req.auth.userId,
       })),
     });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function reviewDepartmentMentor(req, res, next) {
+  try {
+    if (req.auth.programRole !== HOD_ROLE) {
+      return res.status(403).json({ message: 'A Head of Department account is required to review mentors.' });
+    }
+    if (!mongoose.isValidObjectId(req.params.mentorId)) {
+      return res.status(400).json({ message: 'Choose a valid mentor profile.' });
+    }
+    const { decision } = req.body || {};
+    if (!['yes', 'no'].includes(decision)) {
+      return res.status(400).json({ message: 'Choose yes or no for this mentor recommendation.' });
+    }
+    if (!DEPARTMENTS.includes(req.auth.assignedDepartment)) {
+      return res.status(403).json({ message: 'Your HOD account must have a valid assigned department.' });
+    }
+
+    const mentor = await User.findOne({
+      _id: req.params.mentorId,
+      role: 'mentor',
+      'profile.departmentStudied': req.auth.assignedDepartment,
+    });
+    if (!mentor) return res.status(404).json({ message: 'Mentor profile not found in your department.' });
+    if (mentor.profile?.approvalStatus !== 'pending') {
+      return res.status(409).json({ message: 'The principal has already made the final decision for this mentor.' });
+    }
+
+    mentor.profile = {
+      ...(mentor.profile || {}),
+      hodReview: {
+        decision,
+        reviewerId: req.auth.userId,
+        reviewedAt: new Date(),
+      },
+    };
+    mentor.markModified('profile');
+    await mentor.save();
+    return res.json({ mentor: publicDepartmentMentor(mentor) });
   } catch (error) {
     return next(error);
   }

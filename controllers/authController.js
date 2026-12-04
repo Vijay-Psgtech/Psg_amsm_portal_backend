@@ -25,7 +25,7 @@ const clearSessionCookie = (res, path) =>
 
 const PROFILE_FIELDS = {
   mentor: [
-    'name', 'batch', 'degree', 'email', 'mobile', 'city', 'linkedin', 'role', 'org', 'industry',
+    'name', 'batch', 'degree', 'departmentStudied', 'email', 'mobile', 'city', 'linkedin', 'role', 'org', 'industry',
     'experience', 'expertise', 'bio', 'tracks', 'pods', 'format', 'slots', 'timezone', 'problem',
     'consent',
   ],
@@ -37,7 +37,7 @@ const PROFILE_FIELDS = {
 };
 
 const REQUIRED_FIELDS = {
-  mentor: ['name', 'batch', 'email', 'city', 'role', 'org', 'industry', 'experience', 'bio', 'tracks'],
+  mentor: ['name', 'batch', 'departmentStudied', 'email', 'city', 'role', 'org', 'industry', 'experience', 'bio', 'tracks'],
   mentee: ['name', 'roll', 'dept', 'year', 'email', 'path', 'help'],
   coordinator: ['name', 'staffId', 'designation', 'dept', 'email', 'programRole'],
 };
@@ -150,12 +150,16 @@ export async function register(req, res, next) {
     if (role === 'coordinator' && !DEPARTMENTS.includes(profile.dept)) {
       return res.status(400).json({ message: 'Choose a valid department for your coordinator profile.' });
     }
+    if (role === 'mentor' && !DEPARTMENTS.includes(profile.departmentStudied)) {
+      return res.status(400).json({ message: 'Choose a valid department for your mentor profile.' });
+    }
 
     profile.email = profile.email.toLowerCase();
     if (role === 'coordinator') profile.assignedDepartment = profile.dept;
     let resume;
     if (role === 'mentor') {
       profile.approvalStatus = 'pending';
+      profile.hodReview = null;
       const savedResume = await storeResume(req.file);
       storedResumePath = savedResume.storagePath;
       resume = savedResume.resume;
@@ -178,7 +182,7 @@ export async function register(req, res, next) {
 
     return res.status(201).json({
       message: role === 'mentor'
-        ? 'Profile and resume submitted. A principal must approve your profile before you can sign in.'
+        ? 'Profile and resume submitted. Your department HOD and the principal must review your profile before you can sign in.'
         : 'Profile saved. You can now sign in.',
       user: { id: user.id, role: user.role, name: user.name, email: user.email },
     });
@@ -221,7 +225,7 @@ export async function submitMentorResume(req, res, next) {
     const savedResume = await storeResume(req.file);
     storedResumePath = savedResume.storagePath;
     mentor.resume = savedResume.resume;
-    mentor.profile = { ...(mentor.profile || {}), approvalStatus: 'pending' };
+    mentor.profile = { ...(mentor.profile || {}), approvalStatus: 'pending', hodReview: null };
     mentor.markModified('profile');
     await mentor.save();
 
@@ -236,7 +240,7 @@ export async function submitMentorResume(req, res, next) {
     }
 
     return res.json({
-      message: 'Resume submitted. A principal must approve your mentor profile before you can sign in.',
+      message: 'Resume submitted. Your department HOD and the principal must review your mentor profile before you can sign in.',
     });
   } catch (error) {
     if (storedResumePath) {
@@ -290,6 +294,9 @@ export async function updateMentorProfile(req, res, next) {
     if (!isValidEmail(profile.email)) {
       return res.status(400).json({ message: 'Enter a valid email address.' });
     }
+    if (!DEPARTMENTS.includes(profile.departmentStudied)) {
+      return res.status(400).json({ message: 'Choose a valid department for your mentor profile.' });
+    }
     if (profile.consent !== true) {
       return res.status(400).json({ message: 'Please confirm the profile consent before saving.' });
     }
@@ -305,6 +312,7 @@ export async function updateMentorProfile(req, res, next) {
     }
 
     const previousStorageName = mentor.resume?.storageName;
+    const departmentChanged = mentor.profile?.departmentStudied !== profile.departmentStudied;
     mentor.name = profile.name;
     mentor.email = profile.email;
     mentor.loginIdentifiers = [
@@ -314,6 +322,10 @@ export async function updateMentorProfile(req, res, next) {
       ]),
     ];
     mentor.profile = { ...(mentor.profile || {}), ...profile };
+    if (departmentChanged) {
+      mentor.profile.approvalStatus = 'pending';
+      mentor.profile.hodReview = null;
+    }
     if (replacementResume) mentor.resume = replacementResume.resume;
     mentor.markModified('profile');
     await mentor.save();
@@ -363,7 +375,7 @@ export async function login(req, res, next) {
     if (user.role === 'mentor' && user.profile?.approvalStatus !== 'approved') {
       const message = user.profile?.approvalStatus === 'rejected'
         ? 'Your mentor profile was not approved. Contact the program office for next steps.'
-        : 'Your mentor profile is awaiting principal approval. You can sign in after it is approved.';
+        : 'Your mentor profile is awaiting department HOD and principal review. You can sign in after it is approved.';
       return res.status(403).json({ message });
     }
     if (user.role === 'coordinator' && !DEPARTMENTS.includes(user.profile?.assignedDepartment || user.profile?.dept)) {
@@ -402,7 +414,7 @@ export async function currentUser(req, res, next) {
     if (user.role === 'mentor' && user.profile?.approvalStatus !== 'approved') {
       clearSessionCookie(res, SESSION_COOKIE_PATH);
       clearSessionCookie(res, LEGACY_SESSION_COOKIE_PATH);
-      return res.status(401).json({ message: 'Your mentor profile is awaiting principal approval.' });
+      return res.status(401).json({ message: 'Your mentor profile is awaiting department HOD and principal review.' });
     }
     if (user.role === 'coordinator' && !DEPARTMENTS.includes(user.profile?.assignedDepartment || user.profile?.dept)) {
       clearSessionCookie(res, SESSION_COOKIE_PATH);

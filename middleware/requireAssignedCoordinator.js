@@ -10,7 +10,7 @@ export default async function requireAssignedCoordinator(req, res, next) {
     const coordinator = await User.findOne({
       _id: req.auth.userId,
       role: 'coordinator',
-    }).select('profile.assignedDepartment profile.dept').lean();
+    }).select('profile.assignedDepartment profile.dept profile.programRole').lean();
     const department = coordinator?.profile?.assignedDepartment || coordinator?.profile?.dept;
 
     if (!DEPARTMENTS.includes(department)) {
@@ -20,6 +20,7 @@ export default async function requireAssignedCoordinator(req, res, next) {
     }
 
     req.auth.assignedDepartment = department;
+    req.auth.programRole = coordinator.profile?.programRole || '';
     return next();
   } catch (error) {
     return next(error);
