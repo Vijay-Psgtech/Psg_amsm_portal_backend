@@ -37,6 +37,7 @@ function publicMentee(mentee) {
     project: profile.project || '',
     industries: Array.isArray(profile.industries) ? profile.industries : [],
     path: profile.path || '',
+    help: Array.isArray(profile.help) ? profile.help : [],
   };
 }
 

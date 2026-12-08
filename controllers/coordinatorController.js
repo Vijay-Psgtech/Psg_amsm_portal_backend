@@ -1,7 +1,9 @@
 import mongoose from 'mongoose';
 import IndustryProblem from '../models/IndustryProblem.js';
+import MentorMessage from '../models/MentorMessage.js';
 import MentorRequest from '../models/MentorRequest.js';
 import User from '../models/User.js';
+import { DEPARTMENTS } from '../utils/departments.js';
 
 function publicMentorReview(mentor) {
   const profile = mentor.profile || {};
@@ -13,16 +15,31 @@ function publicMentorReview(mentor) {
     id: mentor._id.toString(),
     name: profile.name || mentor.name,
     email: profile.email || mentor.email || '',
+    gender: profile.gender || '',
+    mobile: profile.mobile || '',
+    city: profile.city || '',
+    linkedin: profile.linkedin || '',
     studyDepartment: profile.studyDepartment || '',
     degree: profile.degree || '',
     batch: profile.batch || '',
     currentRole: profile.role || '',
     organization: profile.org || '',
+    organizationAddress: profile.orgAddress || '',
     industry: profile.industry || '',
     experience: profile.experience || '',
     expertise: profile.expertise || '',
     bio: profile.bio || '',
-    tracks: profile.tracks || [],
+    enterpriseName: profile.enterpriseName || '',
+    enterpriseAddress: profile.enterpriseAddress || '',
+    yearEstablished: profile.yearEstablished || '',
+    domains: [profile.domain1, profile.domain2, profile.domain3].filter(Boolean),
+    entrepreneurBio: profile.entrepreneurBio || '',
+    tracks: Array.isArray(profile.tracks) ? profile.tracks : [],
+    pods: profile.pods || '',
+    format: profile.format || '',
+    slots: Array.isArray(profile.slots) ? profile.slots : [],
+    timezone: profile.timezone || '',
+    problem: profile.problem || '',
     recommendation: review?.decision || null,
     reviewedAt: review?.reviewedAt || null,
   };
@@ -49,8 +66,18 @@ function publicMenteeRequest(request) {
     id: request._id.toString(),
     status: request.status,
     path: request.path,
+    mentorSuggestion: request.mentorSuggestion,
+    note: request.note || '',
     progressStep: request.progressStep,
     mentor: mentor ? { name: mentor.profile?.name || mentor.name } : null,
+    problem: request.problem
+      ? {
+          title: request.problem.title,
+          dept: request.problem.dept || '',
+          level: request.problem.level || '',
+          source: request.problem.source || '',
+        }
+      : null,
     assessment: request.assessment?.rating
       ? { rating: request.assessment.rating, updatedAt: request.assessment.updatedAt }
       : null,
@@ -73,13 +100,13 @@ export async function getCoordinatorDashboard(req, res, next) {
       role: { $in: ['mentee', 'student'] },
       'profile.dept': department,
     })
-      .select('name profile.name profile.roll profile.dept profile.year profile.email')
+      .select('name profile.name profile.gender profile.roll profile.dept profile.year profile.email profile.mobile profile.tutor profile.path profile.paths profile.industries profile.help profile.skills profile.project profile.format profile.frequency')
       .sort({ 'profile.name': 1, name: 1 })
       .lean();
     const menteeIds = studentRecords.map((student) => student._id);
 
     const [
-      mentorRecords,
+      mentorReviewRecords,
       requestGroups,
       requestRecords,
       pendingProblems,
@@ -106,7 +133,7 @@ export async function getCoordinatorDashboard(req, res, next) {
         .sort({ createdAt: -1 })
         .populate('mentee', 'name profile')
         .populate('mentor', 'name profile')
-        .populate('problem', 'title')
+        .populate('problem', 'title dept level source')
         .lean(),
       IndustryProblem.countDocuments({ dept: department, status: 'pending' }),
       IndustryProblem.countDocuments({ dept: department, status: 'open' }),
@@ -150,9 +177,23 @@ export async function getCoordinatorDashboard(req, res, next) {
         dept: student.profile?.dept || '',
         year: student.profile?.year || '',
         email: student.profile?.email || student.email || '',
+        gender: student.profile?.gender || '',
+        mobile: student.profile?.mobile || '',
+        tutor: student.profile?.tutor || '',
+        paths: Array.isArray(student.profile?.paths) && student.profile.paths.length
+          ? student.profile.paths
+          : student.profile?.path
+            ? [student.profile.path]
+            : [],
+        industries: Array.isArray(student.profile?.industries) ? student.profile.industries : [],
+        guidance: Array.isArray(student.profile?.help) ? student.profile.help : [],
+        skills: student.profile?.skills || '',
+        project: student.profile?.project || '',
+        format: student.profile?.format || '',
+        frequency: student.profile?.frequency || '',
         requests: requestsByMentee.get(student._id.toString()) || [],
       })),
-      mentorReviews: mentorRecords.map(publicMentorReview),
+      mentorReviews: mentorReviewRecords.map(publicMentorReview),
       recentRequests: requestRecords.slice(0, 10).map(publicRecentRequest),
       problems: problemRecords.map((problem) => ({
         id: problem._id.toString(),
@@ -164,6 +205,43 @@ export async function getCoordinatorDashboard(req, res, next) {
         createdAt: problem.createdAt,
         reviewedAt: problem.reviewedAt,
         manageable: problem.createdBy?.toString() === req.auth.userId,
+      })),
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function getDepartmentConversation(req, res, next) {
+  try {
+    const { requestId } = req.params;
+    if (!mongoose.isValidObjectId(requestId)) {
+      return res.status(400).json({ message: 'Choose a valid mentorship.' });
+    }
+
+    const request = await MentorRequest.findOne({ _id: requestId, status: 'accepted' })
+      .populate('mentee', 'name profile')
+      .populate('mentor', 'name profile')
+      .lean();
+    if (!request || request.mentee?.profile?.dept !== req.auth.assignedDepartment) {
+      return res.status(404).json({ message: 'Accepted mentorship not found in your department.' });
+    }
+
+    const messages = await MentorMessage.find({ request: request._id })
+      .populate('sender', 'name profile')
+      .sort({ createdAt: 1 })
+      .lean();
+
+    return res.json({
+      conversation: {
+        menteeName: request.mentee.profile?.name || request.mentee.name,
+        mentorName: request.mentor?.profile?.name || request.mentor?.name || 'Mentor',
+      },
+      messages: messages.map((message) => ({
+        id: message._id.toString(),
+        senderName: message.sender?.profile?.name || message.sender?.name || 'Former participant',
+        body: message.body,
+        createdAt: message.createdAt,
       })),
     });
   } catch (error) {

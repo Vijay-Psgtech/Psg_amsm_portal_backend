@@ -6,6 +6,7 @@ import {
   verifyPasswordResetOtp,
 } from '../controllers/passwordResetController.js';
 import { currentUser, login, logout, register, submitMentorResume, updateProfile } from '../controllers/authController.js';
+import { readProfileValidationMode } from '../controllers/profileValidationModeController.js';
 import authenticate from '../middleware/authenticate.js';
 import requireRole from '../middleware/requireRole.js';
 import resumeUpload from '../middleware/resumeUpload.js';
@@ -35,6 +36,7 @@ const passwordResetVerificationLimiter = rateLimit({
 router.post('/register', authLimiter, resumeUpload, register);
 router.post('/mentor-resume', authLimiter, resumeUpload, submitMentorResume);
 router.post('/login', authLimiter, login);
+router.get('/profile-validation-mode', readProfileValidationMode);
 router.post('/password-reset/request', passwordResetRequestLimiter, requestPasswordReset);
 router.post('/password-reset/verify', passwordResetVerificationLimiter, verifyPasswordResetOtp);
 router.post('/password-reset/complete', passwordResetVerificationLimiter, completePasswordReset);
