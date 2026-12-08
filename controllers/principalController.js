@@ -6,9 +6,12 @@ import { sendMentorReviewEmail } from '../config/mailer.js';
 import User from '../models/User.js';
 import { getResumeStorageDir, isValidResumeStorageName } from '../utils/resumeStorage.js';
 import { sendMentorDecisionEmail } from '../services/mail.js';
+import { getProfileValidationMode } from '../services/profileValidationMode.js';
+import { validateMentorApproval } from '../utils/profileValidation.js';
 
 const MENTOR_PROFILE_FIELDS = [
   'name',
+  'gender',
   'batch',
   'degree',
   'studyDepartment',
@@ -18,6 +21,14 @@ const MENTOR_PROFILE_FIELDS = [
   'linkedin',
   'role',
   'org',
+  'orgAddress',
+  'enterpriseName',
+  'enterpriseAddress',
+  'yearEstablished',
+  'domain1',
+  'domain2',
+  'domain3',
+  'entrepreneurBio',
   'industry',
   'experience',
   'expertise',
@@ -60,10 +71,13 @@ function publicMentor(mentor) {
 
 export async function getPrincipalDashboard(_req, res, next) {
   try {
-    const mentorRecords = await User.find({ role: 'mentor' })
-      .select('name email profile createdAt +resume')
-      .sort({ createdAt: -1 })
-      .lean();
+    const [mentorRecords, profileValidationMode] = await Promise.all([
+      User.find({ role: 'mentor' })
+        .select('name email profile createdAt +resume')
+        .sort({ createdAt: -1 })
+        .lean(),
+      getProfileValidationMode(),
+    ]);
     const mentors = mentorRecords.map(publicMentor);
     return res.json({
       stats: {
@@ -72,6 +86,7 @@ export async function getPrincipalDashboard(_req, res, next) {
         approved: mentors.filter((mentor) => mentor.approvalStatus === 'approved').length,
         on_hold: mentors.filter((mentor) => mentor.approvalStatus === 'on_hold').length,
       },
+      profileValidationMode,
       mentors,
     });
   } catch (error) {
@@ -99,6 +114,10 @@ export async function reviewMentor(req, res, next) {
     if (!mentor) return res.status(404).json({ message: 'Mentor profile not found.' });
     if (!['yes', 'no'].includes(mentor.profile?.hodReview?.decision)) {
       return res.status(409).json({ message: 'The department HOD must review this mentor before the final decision.' });
+    }
+    if (decision === 'approved' && await getProfileValidationMode() === 'updated') {
+      const validationError = validateMentorApproval(mentor.profile || {});
+      if (validationError) return res.status(409).json({ message: validationError });
     }
     if (decision === 'approved' && !mentor.resume?.storageName) {
       return res.status(409).json({ message: 'A resume must be on file before this mentor can be approved.' });

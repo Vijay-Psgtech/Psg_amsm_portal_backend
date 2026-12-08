@@ -12,19 +12,15 @@ const mentorRequestSchema = new mongoose.Schema(
       type: String,
       enum: ['pending', 'accepted', 'declined', 'withdrawn'],
       default: 'pending',
-      required: true,
+      required: true, 
     },
     progressStep: { type: Number, min: 1, max: 4, default: null },
-    assessment: {
+    assessment: {  
       rating: { type: Number, min: 1, max: 5, default: null },
       notes: { type: String, trim: true, maxlength: 2000, default: '' },
       updatedAt: { type: Date, default: null },
     },
-    assessmentHistory: [{
-      rating: { type: Number, min: 1, max: 5, required: true },
-      notes: { type: String, trim: true, maxlength: 2000, default: '' },
-      updatedAt: { type: Date, required: true },
-    }],
+    assessmentHistory: [    ],
     sessions: [{
       number: { type: Number, min: 1, max: 4, required: true },
       scheduledAt: { type: Date, default: null },
