@@ -1,13 +1,17 @@
 export const DEPARTMENTS = Object.freeze([
   'Automobile',
+  'Biomedical Engineering',
   'Biotechnology',
   'Civil',
   'CSE',
   'ECE',
   'EEE',
+  'Fashion Technology',
+  'ICE',
   'IT',
-  'Mechanical',
+  'Mechanical Engineering',
   'Metallurgy',
   'Production',
+  'RAE',
   'Textile',
 ]);
