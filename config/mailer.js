@@ -88,21 +88,17 @@ export async function sendPasswordResetEmail({ to, name, otp }) {
 
 export async function sendMentorReviewEmail({ to, name, status, message = "" }) {
   const { transporter, from } = createTransporter();
-  const safeName = escapeHtml(name || "there");
-  const safeMessage = escapeHtml(message).replace(/\r?\n/g, "<br>");
   const approved = status === "approved";
   const subject = approved
     ? "Your PSG Tech Mentorship profile is approved"
     : "Update on your PSG Tech Mentorship profile";
   const statusText = approved ? "Approved" : "On Hold";
   const text = approved
-    ? `Hello ${name || "there"},\n\nYour mentor profile for PSG Tech Mentorship has been approved. You can now sign in to the mentor portal.`
-    : `Hello ${name || "there"},\n\nYour mentor profile for PSG Tech Mentorship is currently on hold.\n\nMessage from the principal: ${message}\n\nPlease follow up with the program office if you have questions.`;
+    ? `Dear ${name},\n\nThank you for accepting our invitation to be a mentor to the students of your almamatar. Your have successfully registered in the webportal. Student mentees will contact you through the portal.`
+    : `Dear ${name},\n\nThank you for your interest to be a mentor to the students of your almamatar. We will contact you in due course regarding the same.`;
   const messageHtml = approved
-    ? "<p style=\"margin:0;line-height:1.6\">Your mentor profile has been approved. You can now sign in to the mentor portal.</p>"
-    : `<p style="margin:0 0 12px;line-height:1.6">Your mentor profile is currently on hold.</p>
-            <p style="margin:0 0 16px;line-height:1.6"><strong>Message from the principal:</strong><br>${safeMessage}</p>
-            <p style="margin:0;line-height:1.6">Please follow up with the program office if you have questions.</p>`;
+    ? "<p style=\"margin:0 0 20px;line-height:1.6\">Dear " + name + ",</p><p style=\"margin:0;line-height:1.6\">Thank you for accepting our invitation to be a mentor to the students of your almamatar. Your have successfully registered in the webportal. Student mentees will contact you through the portal.</p>"
+    : "<p style=\"margin:0 0 20px;line-height:1.6\">Dear " + name + ",</p><p style=\"margin:0;line-height:1.6\">Thank you for your interest to be a mentor to the students of your almamatar. We will contact you in due course regarding the same.</p>";
 
   await transporter.sendMail({
     from,
@@ -119,7 +115,6 @@ export async function sendMentorReviewEmail({ to, name, status, message = "" }) 
           <tr><td style="padding:24px 32px;background:#1b2a4a;color:#fff;font-size:18px;font-weight:bold">PSG Tech Mentorship</td></tr>
           <tr><td style="padding:32px">
             <h1 style="margin:0 0 16px;font-size:24px">Mentor profile ${statusText}</h1>
-            <p style="margin:0 0 20px;line-height:1.6">Hello ${safeName},</p>
             ${messageHtml}
           </td></tr>
         </table>
