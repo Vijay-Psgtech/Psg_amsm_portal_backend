@@ -51,6 +51,7 @@ const LEGACY_REQUIRED_FIELDS = {
   coordinator: REQUIRED_FIELDS.coordinator,
 };
 const COORDINATOR_ACCOUNT_ROLES = {
+  'Program coordinator': 'program_coordinator',
   'Faculty coordinator': 'faculty_coordinator',
   'Department tutor': 'tutor',
   'Head of Department (HOD)': 'hod',
@@ -433,7 +434,7 @@ export async function login(req, res, next) {
       role: role === 'mentee'
         ? { $in: ['mentee', 'student'] }
         : role === 'coordinator'
-          ? { $in: ['coordinator', 'hod', 'tutor', 'faculty_coordinator'] }
+          ? { $in: ['coordinator', 'hod', 'tutor', 'faculty_coordinator', 'program_coordinator'] }
           : role,
       loginIdentifiers: normalizeIdentifier(identifier),
     }).select('+passwordHash +resume');
