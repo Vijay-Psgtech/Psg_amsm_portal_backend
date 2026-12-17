@@ -5,7 +5,6 @@ import path from 'node:path';
 import { sendMentorReviewEmail } from '../config/mailer.js';
 import User from '../models/User.js';
 import { getResumeStorageDir, isValidResumeStorageName } from '../utils/resumeStorage.js';
-import { sendMentorDecisionEmail } from '../services/mail.js';
 import { getProfileValidationMode } from '../services/profileValidationMode.js';
 import { validateMentorApproval } from '../utils/profileValidation.js';
 

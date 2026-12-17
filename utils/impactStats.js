@@ -1,4 +1,15 @@
-export function formatImpactStats(approvedMentors, mentees, aggregate = {}) {
+export function formatImpactStats(approvedMentors, menteesOrAggregate = 0, aggregateArg) {
+  const aggregate = aggregateArg
+    || (
+      menteesOrAggregate
+      && typeof menteesOrAggregate === 'object'
+      && ('participants' in menteesOrAggregate || 'heldSessions' in menteesOrAggregate)
+        ? menteesOrAggregate
+        : {}
+    );
+  const mentees = typeof menteesOrAggregate === 'number'
+    ? menteesOrAggregate
+    : aggregate.participants?.[0]?.students || 0;
   const participants = aggregate.participants?.[0] || {};
   const sessions = aggregate.heldSessions?.[0] || {};
   const attendanceRecords = sessions.attendanceRecords || 0;

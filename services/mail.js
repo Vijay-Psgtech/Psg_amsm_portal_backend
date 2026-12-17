@@ -20,11 +20,15 @@ export async function sendMentorDecisionEmail({ email, name, decision }) {
     secure: SMTP_SECURE === 'true',
     ...(SMTP_USER ? { auth: { user: SMTP_USER, pass: SMTP_PASSWORD } } : {}),
   });
-  const decisionText = decision === 'approved' ? 'approved' : 'put on hold';
+  const text = decision === 'approved'
+    ? 'Dear ' + name + ',\n\nThank you for accepting our invitation to be a mentor to the students of your almamatar. Your have successfully registered in the webportal. Student mentees will contact you through the portal.'
+    : 'Dear ' + name + ',\n\nThank you for your interest to be a mentor to the students of your almamatar. We will contact you in due course regarding the same.';
   await transporter.sendMail({
     from: MAIL_FROM,
     to: email,
-    subject: 'Update on your PSG Tech mentor application',
-    text: `Dear ${name},\n\nThe Principal has ${decisionText} your mentor application after reviewing your department HOD's recommendation.\n\nRegards,\nPSG Tech Mentorship Program`,
+    subject: decision === 'approved'
+      ? 'Your PSG Tech Mentorship profile is approved'
+      : 'Update on your PSG Tech Mentorship profile',
+    text,
   });
 }
