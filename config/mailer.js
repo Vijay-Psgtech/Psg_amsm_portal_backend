@@ -97,7 +97,7 @@ export async function sendMentorReviewEmail({ to, name, status, message = "" }) 
     ? `Dear ${name},\n\nThank you for accepting our invitation to be a mentor to the students of your almamatar. Your have successfully registered in the webportal. Student mentees will contact you through the portal.`
     : `Dear ${name},\n\nThank you for your interest to be a mentor to the students of your almamatar. We will contact you in due course regarding the same.`;
   const messageHtml = approved
-    ? "<p style=\"margin:0 0 20px;line-height:1.6\">Dear " + name + ",</p><p style=\"margin:0;line-height:1.6\">Thank you for accepting our invitation to be a mentor to the students of your almamatar. Your have successfully registered in the webportal. Student mentees will contact you through the portal.</p>"
+    ? "<p style=\"margin:0 0 20px;line-height:1.6\">Dear " + name + ",</p><p style=\"margin:0;line-height:1.6\">Thank you for accepting our invitation to be a mentor to the students of your almamatar. Your have successfully registered in the webportal. Student mentees will contact you through the portal.<br/>You can sign in to the portal at <a href=\"https://amsm.psgtech.ac.in/login\">here</a>.</p>"
     : "<p style=\"margin:0 0 20px;line-height:1.6\">Dear " + name + ",</p><p style=\"margin:0;line-height:1.6\">Thank you for your interest to be a mentor to the students of your almamatar. We will contact you in due course regarding the same.</p>";
 
   await transporter.sendMail({
