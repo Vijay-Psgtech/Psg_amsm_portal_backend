@@ -30,6 +30,7 @@ function publicMentee(mentee) {
   return {
     id: mentee._id.toString(),
     name: profile.name || mentee.name,
+    gender: profile.gender || '',
     dept: profile.dept || '',
     year: profile.year || '',
     roll: profile.roll || '',
@@ -95,7 +96,7 @@ async function loadMentorDashboard(mentorId) {
     MentorRequest.find({ mentor: mentorId, status: { $in: REQUEST_STATUSES } })
       .populate('mentee', 'name profile')
       .populate('problem', PROBLEM_FIELDS)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: 1 })
       .lean(),
     IndustryProblem.find({
       $or: [{ status: 'open' }, { createdBy: mentorId }],
