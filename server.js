@@ -13,6 +13,9 @@ import coordinatorRoutes from './routes/coordinatorRoutes.js';
 import principalRoutes from './routes/principalRoutes.js';
 import communicationRoutes from './routes/communicationRoutes.js';
 import impactRoutes from './routes/impactRoutes.js';
+import adminRoutes from './routes/adminRoutes.js';
+import contentRoutes from './routes/contentRoutes.js';
+import masterDataRoutes from './routes/masterDataRoutes.js';
 import { isAllowedClientOrigin } from './utils/corsOrigin.js';
 
 dotenv.config();
@@ -56,6 +59,9 @@ app.use('/api/principal', principalRoutes);
 app.use('/api/communication', communicationRoutes);
 app.use('/api/industry-problems', industryProblemRoutes);
 app.use('/api/impact', impactRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/content', contentRoutes);
+app.use('/api/master-data', masterDataRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ message: 'Route not found.' });
