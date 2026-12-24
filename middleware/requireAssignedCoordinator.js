@@ -1,6 +1,5 @@
 import User from '../models/User.js';
 import { canonicalRole } from '../utils/roles.js';
-import { DEPARTMENTS } from '../utils/departments.js';
 
 export default async function requireAssignedCoordinator(req, res, next) {
   if (canonicalRole(req.auth?.role) !== 'coordinator') {
@@ -16,7 +15,7 @@ export default async function requireAssignedCoordinator(req, res, next) {
     }
     const department = coordinator?.profile?.assignedDepartment || coordinator?.profile?.dept;
 
-    if (!DEPARTMENTS.includes(department)) {
+    if (typeof department !== 'string' || !department.trim()) {
       return res.status(403).json({
         message: 'Your coordinator profile must have a valid department before you can access this resource.',
       });
