@@ -5,7 +5,8 @@ import jwt from 'jsonwebtoken';
 import path from 'node:path';
 import User from '../models/User.js';
 import { canonicalRole } from '../utils/roles.js';
-import { DEPARTMENTS } from '../utils/departments.js';
+import { isDepartmentAvailable } from '../utils/departmentAvailability.js';
+import { isBatchAvailable } from '../utils/batchAvailability.js';
 import { getResumeStorageDir, isValidResumeStorageName } from '../utils/resumeStorage.js';
 import { getProfileValidationMode } from '../services/profileValidationMode.js';
 import { validateProfile } from '../utils/profileValidation.js';
@@ -172,13 +173,16 @@ export async function register(req, res, next) {
     if (!isValidEmail(profile.email)) {
       return res.status(400).json({ message: 'Enter a valid email address.' });
     }
-    if (role === 'mentor' && !DEPARTMENTS.includes(profile.studyDepartment)) {
+    if (role === 'mentor' && !await isDepartmentAvailable(profile.studyDepartment)) {
       return res.status(400).json({ message: 'Choose the department where you studied at PSG Tech.' });
+    }
+    if (role === 'mentor' && profile.batch && !await isBatchAvailable(profile.batch)) {
+      return res.status(400).json({ message: 'Choose an active PSG Tech batch.' });
     }
     // if (profile.consent !== true) {
     //   return res.status(400).json({ message: 'Please confirm the profile consent before saving.' });
     // }
-    if (role === 'coordinator' && !DEPARTMENTS.includes(profile.dept)) {
+    if (role === 'coordinator' && !await isDepartmentAvailable(profile.dept)) {
       return res.status(400).json({ message: 'Choose a valid department for your coordinator profile.' });
     }
     if (role === 'coordinator' && !Object.hasOwn(COORDINATOR_ACCOUNT_ROLES, profile.programRole)) {
@@ -346,13 +350,16 @@ export async function updateProfile(req, res, next) {
     if (!isValidEmail(profile.email)) {
       return res.status(400).json({ message: 'Enter a valid email address.' });
     }
-    if (role === 'mentor' && !DEPARTMENTS.includes(profile.studyDepartment)) {
+    if (role === 'mentor' && !await isDepartmentAvailable(profile.studyDepartment)) {
       return res.status(400).json({ message: 'Choose the department where you studied at PSG Tech.' });
+    }
+    if (role === 'mentor' && profile.batch && !await isBatchAvailable(profile.batch)) {
+      return res.status(400).json({ message: 'Choose an active PSG Tech batch.' });
     }
     if (role === 'mentee' && !profile.email.toLowerCase().endsWith('@psgtech.ac.in')) {
       return res.status(400).json({ message: 'Enter your @psgtech.ac.in college email address.' });
     }
-    if (role === 'coordinator' && !DEPARTMENTS.includes(profile.dept)) {
+    if (role === 'coordinator' && !await isDepartmentAvailable(profile.dept)) {
       return res.status(400).json({ message: 'Choose a valid department.' });
     }
     if (role === 'coordinator' && !Object.hasOwn(COORDINATOR_ACCOUNT_ROLES, profile.programRole)) {
@@ -426,7 +433,7 @@ export async function login(req, res, next) {
     const body = req.body || {};
     const { identifier, password, remember } = body;
     const role = canonicalRole(body.role);
-    if ((!hasRole(role) && role !== 'principal') || typeof identifier !== 'string' || typeof password !== 'string') {
+    if ((!hasRole(role) && !['principal', 'admin'].includes(role)) || typeof identifier !== 'string' || typeof password !== 'string') {
       return res.status(400).json({ message: 'Enter your sign-in details and choose your profile type.' });
     }
 
@@ -448,7 +455,11 @@ export async function login(req, res, next) {
         : 'Your mentor profile is awaiting principal approval. You can sign in after it is approved.';
       return res.status(403).json({ message });
     }
-    if (canonicalRole(user.role) === 'coordinator' && !DEPARTMENTS.includes(user.profile?.assignedDepartment || user.profile?.dept)) {
+    if (canonicalRole(user.role) === 'coordinator'
+      && (
+        typeof (user.profile?.assignedDepartment || user.profile?.dept) !== 'string'
+        || !(user.profile?.assignedDepartment || user.profile?.dept).trim()
+      )) {
       return res.status(403).json({
         message: 'Your coordinator profile must have a valid department before you can access the dashboard.',
       });
@@ -486,7 +497,11 @@ export async function currentUser(req, res, next) {
       clearSessionCookie(res, LEGACY_SESSION_COOKIE_PATH);
       return res.status(401).json({ message: 'Your mentor profile is awaiting department HOD and principal review.' });
     }
-    if (canonicalRole(user.role) === 'coordinator' && !DEPARTMENTS.includes(user.profile?.assignedDepartment || user.profile?.dept)) {
+    if (canonicalRole(user.role) === 'coordinator'
+      && (
+        typeof (user.profile?.assignedDepartment || user.profile?.dept) !== 'string'
+        || !(user.profile?.assignedDepartment || user.profile?.dept).trim()
+      )) {
       clearSessionCookie(res, SESSION_COOKIE_PATH);
       clearSessionCookie(res, LEGACY_SESSION_COOKIE_PATH);
       return res.status(401).json({
