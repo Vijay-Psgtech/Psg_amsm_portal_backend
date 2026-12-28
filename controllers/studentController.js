@@ -3,6 +3,7 @@ import IndustryProblem from '../models/IndustryProblem.js';
 import MentorRequest from '../models/MentorRequest.js';
 import User from '../models/User.js';
 import { createNotification } from '../services/notifications.js';
+import { getMentorPodCapacity } from '../utils/mentorCapacity.js';
 
 const PATH_TRACKS = { STAR: 'Career', IDEA: 'Entrepreneur', GRAD: 'Higher studies' };
 const MENTOR_FIELDS = 'name profile';
@@ -78,15 +79,23 @@ async function populatedRequestQuery(query) {
 
 export async function getStudentDashboard(req, res, next) {
   try {
-    const [mentorRecords, problems, requestRecords] = await Promise.all([
+    const [mentorRecords, problems, requestRecords, acceptedCounts] = await Promise.all([
       User.find({ role: 'mentor', 'profile.approvalStatus': "approved" }).select(MENTOR_FIELDS).sort({ name: 1 }).lean(),
       IndustryProblem.find({ status: 'open' }).select(PROBLEM_FIELDS).sort({ createdAt: -1 }).lean(),
       populatedRequestQuery(MentorRequest.find({ mentee: req.auth.userId }).sort({ createdAt: -1 })),
+      MentorRequest.aggregate([
+        { $match: { status: 'accepted' } },
+        { $group: { _id: '$mentor', count: { $sum: 1 } } },
+      ]),
     ]);
 
+    const occupiedByMentor = new Map(acceptedCounts.map((item) => [item._id.toString(), item.count]));
+    const availableMentors = mentorRecords.filter((mentor) => (
+      (occupiedByMentor.get(mentor._id.toString()) || 0) < getMentorPodCapacity(mentor.profile)
+    ));
     const requests = requestRecords.map(publicRequest);
     return res.json({
-      mentors: mentorRecords.map(publicMentor),
+      mentors: availableMentors.map(publicMentor),
       problems: problems.map((problem) => ({
         id: problem._id.toString(),
         title: problem.title,
@@ -125,6 +134,10 @@ export async function createMentorRequest(req, res, next) {
     if (!mentor) return res.status(404).json({ message: 'That mentor is no longer available.' });
     if (!Array.isArray(mentor.profile?.tracks) || !mentor.profile.tracks.includes(PATH_TRACKS[path])) {
       return res.status(400).json({ message: 'That mentor does not offer the selected mentorship path.' });
+    }
+    const acceptedCount = await MentorRequest.countDocuments({ mentor: mentor._id, status: 'accepted' });
+    if (acceptedCount >= getMentorPodCapacity(mentor.profile)) {
+      return res.status(409).json({ message: "That mentor's mentee capacity is full. Choose another mentor." });
     }
 
     let problem = null;
