@@ -3,16 +3,15 @@ import IndustryProblem from '../models/IndustryProblem.js';
 import MentorRequest from '../models/MentorRequest.js';
 import User from '../models/User.js';
 import { createNotification } from '../services/notifications.js';
+import { getMentorPodCapacity } from '../utils/mentorCapacity.js';
 
 const MENTOR_FIELDS = 'name profile';
 const PROBLEM_FIELDS = 'title dept level source status createdBy createdAt';
 const REQUEST_STATUSES = ['pending', 'accepted'];
 const MAX_SESSIONS = 4;
-const DEFAULT_POD_SIZE = 5;
 
 function publicMentor(mentor, occupied = 0) {
   const profile = mentor.profile || {};
-  const podCount = Math.max(1, Number.parseInt(profile.pods, 10) || 1);
   return {
     id: mentor._id.toString(),
     name: profile.name || mentor.name,
@@ -20,7 +19,7 @@ function publicMentor(mentor, occupied = 0) {
     org: profile.org || '',
     industry: profile.industry || '',
     tracks: Array.isArray(profile.tracks) ? profile.tracks : [],
-    slots: Math.max(0, podCount * DEFAULT_POD_SIZE - occupied),
+    slots: Math.max(0, getMentorPodCapacity(profile) - occupied),
   };
 }
 
@@ -132,7 +131,7 @@ async function loadMentorDashboard(mentorId) {
     problems: problemRecords.map((problem) => publicProblem(problem, problemOccupancy.get(problem._id.toString()) || 0)),
     mentors: otherMentors.map((item) => publicMentor(item, mentorOccupancy.get(item._id.toString()) || 0)),
     sessionNumber: Math.min(sessionNumber, MAX_SESSIONS + 1),
-    podCapacity: Math.max(1, Number.parseInt(mentor.profile?.pods, 10) || 1) * DEFAULT_POD_SIZE,
+    podCapacity: getMentorPodCapacity(mentor.profile),
     mentor: { id: mentor._id.toString(), name: mentor.profile?.name || mentor.name },
   };
 }
@@ -168,9 +167,8 @@ export async function respondToMentorRequest(req, res, next) {
     const update = { status };
     if (status === 'accepted') {
       const mentor = await User.findById(req.auth.userId).select('profile.pods').lean();
-      const podCount = Math.max(1, Number.parseInt(mentor?.profile?.pods, 10) || 1);
       const acceptedCount = await MentorRequest.countDocuments({ mentor: req.auth.userId, status: 'accepted' });
-      if (acceptedCount >= podCount * DEFAULT_POD_SIZE) {
+      if (acceptedCount >= getMentorPodCapacity(mentor?.profile)) {
         return res.status(409).json({ message: 'Your mentee capacity is full. Decline or finish a current mentorship before accepting another request.' });
       }
 
