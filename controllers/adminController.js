@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import Batch from '../models/Batch.js';
@@ -6,6 +7,7 @@ import Department from '../models/Department.js';
 import MentorRequest from '../models/MentorRequest.js';
 import User from '../models/User.js';
 import WebsiteContent from '../models/WebsiteContent.js';
+import { validateAdminPasswordInput, validateAdminProfileInput } from '../utils/adminProfile.js';
 import { formatPodMentees } from '../utils/reportFormatting.js';
 
 const TEAM_ROLES = ['coordinator', 'hod', 'tutor', 'faculty_coordinator', 'program_coordinator'];
@@ -17,6 +19,14 @@ const MASTER_USER_FIELDS = {
 };
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const idOf = (document) => document._id.toString();
+const publicAdminUser = (user) => ({
+  id: user.id,
+  role: user.role,
+  name: user.name,
+  email: user.email,
+  profile: user.profile,
+  resume: null,
+});
 const publicMaster = (document) => ({
   id: idOf(document),
   name: document.name,
@@ -49,6 +59,56 @@ function normalizeMasterInput(body, type) {
 function databaseError(error, res, next) {
   if (error.code === 11000) return res.status(409).json({ message: 'An item with that name already exists.' });
   return next(error);
+}
+
+export async function updateAdminProfile(req, res, next) {
+  try {
+    const { value, error } = validateAdminProfileInput(req.body);
+    if (error) return res.status(400).json({ message: error });
+    const { name, email } = value;
+
+    const user = await User.findById(req.auth.userId);
+    if (!user || user.role !== 'admin') return res.status(404).json({ message: 'Admin profile not found.' });
+    const emailInUse = await User.exists({ email, _id: { $ne: user._id } });
+    if (emailInUse) return res.status(409).json({ message: 'That email address is already in use.' });
+
+    user.name = name;
+    user.email = email;
+    user.loginIdentifiers = [email];
+    user.profile = { ...(user.profile || {}), name, email };
+    user.markModified('profile');
+    await user.save();
+    return res.json({ user: publicAdminUser(user) });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ message: 'That email address is already in use.' });
+    return next(error);
+  }
+}
+
+export async function updateAdminPassword(req, res, next) {
+  try {
+    const { value, error } = validateAdminPasswordInput(req.body);
+    if (error) return res.status(400).json({ message: error });
+    const { currentPassword, newPassword } = value;
+
+    const user = await User.findById(req.auth.userId).select('+passwordHash');
+    if (!user || user.role !== 'admin') return res.status(404).json({ message: 'Admin profile not found.' });
+    if (!await bcrypt.compare(currentPassword, user.passwordHash)) {
+      return res.status(400).json({ message: 'Your current password is incorrect.' });
+    }
+
+    user.passwordHash = await bcrypt.hash(newPassword, 12);
+    user.passwordResetOtpHash = null;
+    user.passwordResetOtpExpiresAt = null;
+    user.passwordResetOtpAttempts = 0;
+    user.passwordResetTokenHash = null;
+    user.passwordResetTokenExpiresAt = null;
+    user.passwordResetResendAvailableAt = null;
+    await user.save();
+    return res.json({ message: 'Password updated.' });
+  } catch (error) {
+    return next(error);
+  }
 }
 
 export async function getDashboardStats(_req, res, next) {

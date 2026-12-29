@@ -12,6 +12,8 @@ import {
   listReport,
   listWebsiteContent,
   updateMaster,
+  updateAdminPassword,
+  updateAdminProfile,
   updateWebsiteContent,
 } from '../controllers/adminController.js';
 import authenticate from '../middleware/authenticate.js';
@@ -20,6 +22,8 @@ import requireRole from '../middleware/requireRole.js';
 const router = Router();
 router.use(authenticate, requireRole('admin', 'An administrator account is required.'));
 
+router.put('/profile', updateAdminProfile);
+router.put('/profile/password', updateAdminPassword);
 router.get('/dashboard', getDashboardStats);
 router.get('/report-filters', getReportFilterOptions);
 router.get('/reports/:type/export', exportReport);
