@@ -6,6 +6,7 @@ import Department from '../models/Department.js';
 import MentorRequest from '../models/MentorRequest.js';
 import User from '../models/User.js';
 import WebsiteContent from '../models/WebsiteContent.js';
+import { formatPodMentees } from '../utils/reportFormatting.js';
 
 const TEAM_ROLES = ['coordinator', 'hod', 'tutor', 'faculty_coordinator', 'program_coordinator'];
 const REPORTS = new Set(['mentors', 'mentees', 'pods', 'program-team']);
@@ -158,6 +159,7 @@ async function getPodReportRecords(filters) {
       email: menteeProfile.email || mentee.email,
       department: menteeProfile.dept || '',
       batch: menteeProfile.batch || menteeProfile.year || '',
+      year: menteeProfile.year || '',
       roll: menteeProfile.roll || '',
     });
     pod.menteeCount += 1;
@@ -300,11 +302,12 @@ export async function getReportRecord(req, res, next) {
 const REPORT_COLUMNS = {
   mentors: ['name', 'email', 'department', 'batch', 'status', 'phone', 'degree', 'organization', 'industry'],
   mentees: ['name', 'email', 'department', 'batch', 'roll', 'year', 'tutor'],
-  pods: ['name', 'mentorEmail', 'department', 'batch', 'menteeCount', 'mentorStatus'],
+  pods: ['name', 'mentorEmail', 'department', 'batch', 'menteeCount', 'mentorStatus', 'mentees'],
   'program-team': ['name', 'email', 'department', 'batch', 'programRole', 'staffId'],
 };
 
-function flattenReportValue(value) {
+function flattenReportValue(value, key) {
+  if (key === 'mentees') return formatPodMentees(value);
   return Array.isArray(value) ? value.map((item) => typeof item === 'object' ? item.name || item.email || '' : item).join('; ') : value ?? '';
 }
 
@@ -320,10 +323,11 @@ export async function exportReport(req, res, next) {
       sheet.columns = columns.map((key) => ({
         header: key.replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase()),
         key,
-        width: Math.min(36, Math.max(14, key.length + 4)),
+        width: key === 'mentees' ? 48 : Math.min(36, Math.max(14, key.length + 4)),
+        ...(key === 'mentees' ? { style: { alignment: { wrapText: true, vertical: 'top' } } } : {}),
       }));
       records.forEach((record) => {
-        sheet.addRow(Object.fromEntries(columns.map((key) => [key, flattenReportValue(record[key])])));
+        sheet.addRow(Object.fromEntries(columns.map((key) => [key, flattenReportValue(record[key], key)])));
       });
       sheet.getRow(1).font = { bold: true };
       const buffer = await workbook.xlsx.writeBuffer();
