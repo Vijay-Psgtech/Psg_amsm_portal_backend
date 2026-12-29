@@ -11,6 +11,10 @@ import { formatPodMentees } from '../utils/reportFormatting.js';
 const TEAM_ROLES = ['coordinator', 'hod', 'tutor', 'faculty_coordinator', 'program_coordinator'];
 const REPORTS = new Set(['mentors', 'mentees', 'pods', 'program-team']);
 const CONTENT_SECTIONS = new Set(['banner', 'about', 'program', 'announcement', 'pillars', 'frameworks', 'journey', 'other']);
+const MASTER_USER_FIELDS = {
+  departments: ['profile.studyDepartment', 'profile.dept', 'profile.assignedDepartment'],
+  batches: ['profile.batch', 'profile.year'],
+};
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const idOf = (document) => document._id.toString();
 const publicMaster = (document) => ({
@@ -365,6 +369,19 @@ function getMasterModel(type) {
   return type === 'departments' ? Department : type === 'batches' ? Batch : null;
 }
 
+function masterUserMappingFilter(type, name) {
+  return { $or: MASTER_USER_FIELDS[type].map((field) => ({ [field]: name })) };
+}
+
+async function isMasterMappedToUser(type, name) {
+  return Boolean(await User.exists(masterUserMappingFilter(type, name)));
+}
+
+function mappedMasterError(type) {
+  const singular = type === 'departments' ? 'department' : 'batch';
+  return `This ${singular} is assigned to one or more users and cannot be edited or deleted.`;
+}
+
 export async function listMasters(req, res, next) {
   try {
     const Model = getMasterModel(req.params.type);
@@ -375,7 +392,14 @@ export async function listMasters(req, res, next) {
     if (query) filter.name = new RegExp(escapeRegex(query), 'i');
     if (['active', 'inactive'].includes(status)) filter.status = status;
     const items = await Model.find(filter).sort({ name: 1 }).lean();
-    return res.json({ items: items.map(publicMaster) });
+    const names = items.map((item) => item.name);
+    const mappedNames = names.length
+      ? await Promise.all(MASTER_USER_FIELDS[req.params.type].map((field) => (
+        User.distinct(field, { [field]: { $in: names } })
+      )))
+      : [];
+    const usedNames = new Set(mappedNames.flat());
+    return res.json({ items: items.map((item) => ({ ...publicMaster(item), inUse: usedNames.has(item.name) })) });
   } catch (error) {
     return next(error);
   }
@@ -401,6 +425,11 @@ export async function updateMaster(req, res, next) {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Choose a valid item.' });
     const { value, error } = normalizeMasterInput(req.body, req.params.type);
     if (error) return res.status(400).json({ message: error });
+    const existing = await Model.findById(req.params.id);
+    if (!existing) return res.status(404).json({ message: 'Item not found.' });
+    if (await isMasterMappedToUser(req.params.type, existing.name)) {
+      return res.status(409).json({ message: mappedMasterError(req.params.type) });
+    }
     const item = await Model.findByIdAndUpdate(req.params.id, value, { new: true, runValidators: true });
     if (!item) return res.status(404).json({ message: 'Item not found.' });
     return res.json({ item: publicMaster(item) });
@@ -414,8 +443,12 @@ export async function deleteMaster(req, res, next) {
     const Model = getMasterModel(req.params.type);
     if (!Model) return res.status(404).json({ message: 'Choose departments or batches.' });
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Choose a valid item.' });
-    const deleted = await Model.findByIdAndDelete(req.params.id);
-    if (!deleted) return res.status(404).json({ message: 'Item not found.' });
+    const item = await Model.findById(req.params.id);
+    if (!item) return res.status(404).json({ message: 'Item not found.' });
+    if (await isMasterMappedToUser(req.params.type, item.name)) {
+      return res.status(409).json({ message: mappedMasterError(req.params.type) });
+    }
+    await item.deleteOne();
     return res.json({ message: 'Item deleted.' });
   } catch (error) {
     return next(error);
