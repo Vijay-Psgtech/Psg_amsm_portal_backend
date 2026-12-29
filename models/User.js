@@ -14,7 +14,7 @@ const userSchema = new mongoose.Schema(
   {
     role: {
       type: String,
-      enum: ['mentor', 'mentee', 'coordinator', 'hod', 'tutor', 'faculty_coordinator', 'program_coordinator', 'principal'],
+      enum: ['mentor', 'mentee', 'coordinator', 'hod', 'tutor', 'faculty_coordinator', 'program_coordinator', 'principal', 'admin'],
       required: true,
     },
     name: { type: String, required: true, trim: true },
