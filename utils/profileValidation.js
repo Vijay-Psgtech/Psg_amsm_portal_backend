@@ -21,8 +21,8 @@ const MENTOR_TIMEZONES = new Set(['IST (India)', 'GST (Gulf)', 'SGT (Singapore)'
 const MENTOR_EXPERIENCE = new Set(['Under 10 years', '10–15 years', '15–20 years', '20–25 years', '25+ years']);
 const GENDERS = new Set(['Female', 'Male', 'Non-binary', 'Other', 'Prefer not to say']);
 const GUIDANCE_BY_PATH = {
-  STAR: ['Internship and placement preparation', 'Choosing a career path', 'Hackathon / Ideathon'],
-  GRAD: ['Higher studies', 'Research'],
+  STAR: ['Internship and placement preparation', 'Choosing a career path', 'Hackathon/ Ideathon'],
+  GRAD: ['Higher Studies', 'Research'],
   IDEA: ['Skills beyond the syllabus', 'Entrepreneurship'],
 };
 

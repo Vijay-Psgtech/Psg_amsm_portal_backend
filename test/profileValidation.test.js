@@ -44,7 +44,12 @@ test('updated mentee guidance and industries must match selected paths', () => {
   assert.equal(validateProfile('mentee', {
     paths: ['STAR', 'GRAD'],
     industries: ['Manufacturing'],
-    help: ['Research'],
+    help: ['Internship and placement preparation', 'Higher Studies'],
+  }, 'updated'), null);
+  assert.equal(validateProfile('mentee', {
+    paths: ['STAR'],
+    industries: [],
+    help: ['Hackathon/ Ideathon'],
   }, 'updated'), null);
   assert.match(validateProfile('mentee', {
     paths: ['GRAD'],
